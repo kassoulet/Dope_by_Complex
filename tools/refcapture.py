@@ -9,7 +9,7 @@ indexed image after the VGA DAC mapping.
 
     python3 tools/refcapture.py --seconds 60 --interval 1 --out build/ref
 
-Requires DOSBox-X ($DBOX, default /tmp/dbox/root/usr/bin/dosbox-x and its
+Requires DOSBox-X ($DBOX, default ~/tmp/claude/dbox/root/usr/bin/dosbox-x and its
 private libs in $DBOX_LIB), Xvfb, xwininfo and ImageMagick's `import`.
 Nothing is written outside the output directory and a temp working dir.
 """
@@ -29,8 +29,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vmsnap import Guest, PARTS  # noqa: E402  (same directory, shares the guest reader)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DBOX = os.environ.get('DBOX', '/tmp/dbox/root/usr/bin/dosbox-x')
-DBOX_LIB = os.environ.get('DBOX_LIB', '/tmp/dbox/root/usr/lib/x86_64-linux-gnu')
+DBOX = os.environ.get('DBOX', os.path.expanduser('~/tmp/claude/dbox/root/usr/bin/dosbox-x'))
+DBOX_LIB = os.environ.get('DBOX_LIB', os.path.expanduser('~/tmp/claude/dbox/root/usr/lib/x86_64-linux-gnu'))
 
 CONF = """[sdl]
 fullscreen        = false

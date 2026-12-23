@@ -23,8 +23,8 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DBOX = os.environ.get('DBOX', '/tmp/dbox/root/usr/bin/dosbox-x')
-DBOX_LIB = os.environ.get('DBOX_LIB', '/tmp/dbox/root/usr/lib/x86_64-linux-gnu')
+DBOX = os.environ.get('DBOX', os.path.expanduser('~/tmp/claude/dbox/root/usr/bin/dosbox-x'))
+DBOX_LIB = os.environ.get('DBOX_LIB', os.path.expanduser('~/tmp/claude/dbox/root/usr/lib/x86_64-linux-gnu'))
 
 CONF = """[sdl]
 fullscreen        = false
