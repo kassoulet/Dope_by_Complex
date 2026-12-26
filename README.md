@@ -119,6 +119,7 @@ Not exact, or a choice:
   at load 5.5.  After 18 s of part 1 (the shortest wait tried) the worker has a screen for every 70 ticks (7.5 MB) and the same jump took 0.3 to 0.5 s.
 * A real card shows a picture while the program is still writing the next one (tearing); the page shows whole pictures.
 * Nobody has listened to the audio in these tests, and no Chrome was run (`test_browser.mjs`, `test_page_ports.mjs` and `perf.mjs` need it).
+
 ## Layout
 
 ```

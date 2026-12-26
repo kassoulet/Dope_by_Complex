@@ -737,6 +737,9 @@ Question: does the page draw what the original draws on a machine that keeps up,
 * **The worker** waited more than 15 ms between pictures (60 to 66/s at best).  It now makes one per tick, two ticks ahead, and the
   page shows each when its tick comes.  With that alone Firefox still showed 53 to 55 new pictures/s on a 60 Hz screen: its
   `audio.currentTime` moves in steps.  Drawing by the computer's clock, pulled towards the song's, gives 60.
+* **Speed.**  The polygon loops read their gradients and slopes from `cs` once per triangle instead of once per pixel or row: 25 % less
+  time in part 2's last third.  All 22,979 pictures of parts 2, 3, 5, 6 and 7, and all their variables, are the same before and after.  (The
+  comparisons with the original at one tick per picture ran on the slower version for parts 2, 3, 5, 6 and 7; the lock-step tests were run again after it.)
 * **Part lengths: open.**  The lengths in `parts.json` were measured in the interpreter at 100,000 instructions per tick, a slow
   machine.  At one picture per tick every script step lasts exactly its ticks: 7296 for part 2 instead of 8200 (12.9 s
   less), 3605, 7430, 4544, 4027 and 2450 for the others (0.2 to 0.9 s less each).  The two unfrozen DOSBox-X runs held part 2's
