@@ -57,7 +57,7 @@ The main loop waits for the timer before each compose (0x370c), so a machine tha
 picture, and one step of the feedback, per tick: 70.086 a second.  The page does the same: every tick is
 composed, whether or not the display shows it.  A jump cannot compute such a picture alone, but the loop
 forgets: from the start ticks listed in `STARTS` (`part2.js`) a run begun with an empty screen meets the real one
-byte for byte after 16 to 983 ticks.  A jump therefore replays at most 1,970 ticks, and usually starts from a screen buffer
+byte for byte after 255 to 1,039 ticks.  A jump therefore replays at most 1,150 ticks, and usually starts from a screen buffer
 kept every 70 ticks by an earlier run.
 
 ## The palette

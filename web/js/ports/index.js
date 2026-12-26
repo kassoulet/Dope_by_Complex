@@ -26,7 +26,7 @@ export const hasPort = (block) => block in PORTS;
 export class PortRunner {
   constructor(block, spec, screen, saved = null) {
     const image = loadImage(block, spec.reloc);
-    this.port = new PORTS[spec.block](image, { screen: screen && screen.pixels, pal: screen && screen.pal, ticks: spec.ticks, saved });
+    this.port = new PORTS[spec.block](image, { screen: screen && screen.pixels, pal: screen && screen.pal, saved });
     this.spec = spec;
     this.exited = false;
   }

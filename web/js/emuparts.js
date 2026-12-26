@@ -2,25 +2,23 @@
  * dope/emuparts.js -- parts 2..7 on the page: the timeline, the worker, the canvas.
  *
  * The part table (web/data/parts.json) carries what was measured about each
- * block: the words the loader relocates, its entry points and how many timer
- * interrupts it lasts when the machine is fast enough (`ticks`).  The part
- * start times are those lengths laid end to end after part 1.
+ * block: the words the loader relocates, its entry points, how many timer
+ * interrupts its script lasts (`ticks`) and the loader's pause before it.
+ * timeline.js makes the start times of them.
  */
 import { TICK_HZ } from "./ports/image.js";
+import { timeline } from "./timeline.js";
 
 export class EmuParts {
-  /** @param blocks the unpacked RNC blocks of DOPE.EXE (0..7); @param p1End seconds part 1 lasts */
-  static async load(blocks, p1End, base = "data/") {
+  /** @param blocks the unpacked RNC blocks of DOPE.EXE (0..7) */
+  static async load(blocks, base = "data/") {
     const table = await (await fetch(base + "parts.json")).json();
-    return new EmuParts(blocks, table, p1End);
+    return new EmuParts(blocks, table);
   }
 
-  constructor(blocks, table, p1End) {
+  constructor(blocks, table) {
     this.parts = table.parts;
-    this.starts = [];
-    let t = p1End;
-    for (const p of this.parts) { this.starts.push(t); t += p.ticks / TICK_HZ; }
-    this.end = t;
+    Object.assign(this, timeline(table)); // part1, starts, ends, end
     this.worker = new Worker(new URL("./emuworker.js", import.meta.url), { type: "module" });
     this.frame = null; // the picture on the canvas
     this.queue = []; // pictures the worker made ahead, oldest first
@@ -51,7 +49,7 @@ export class EmuParts {
     this.worker.postMessage({ cmd: "recycle", buf }, [buf]);
   }
 
-  /** Index of the part that is on screen at `t` seconds (>= p1End). */
+  /** Index of the part that is on screen at `t` seconds (>= starts[0]); in a pause, the one before it. */
   partAt(t) {
     let k = 0;
     while (k + 1 < this.starts.length && t >= this.starts[k + 1]) k++;
@@ -64,7 +62,7 @@ export class EmuParts {
   /** Tell the worker where the clock is, and paint the picture of the tick that is due (or the last before it). */
   draw(t, ctx, running) {
     const k = this.partAt(t);
-    const tick = (t - this.starts[k]) * TICK_HZ;
+    const tick = Math.min((t - this.starts[k]) * TICK_HZ, this.parts[k].ticks); // after its end a part's last picture stays
     if (k !== this.cur || this.forceRestart || Math.abs(t - this.lastT) > 1.5) {
       this.cur = k;
       this.forceRestart = false;

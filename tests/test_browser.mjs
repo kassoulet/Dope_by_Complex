@@ -10,7 +10,7 @@
  *     digest is compared with the node render of the same counter), and seeking
  *     to 2:00 and 6:00 lands on the right reconstructed part with music
  *     playing and no stall;
- *   * the loop at the end of the demo (7:15) restarts from the top;
+ *   * the loop at the end of the demo restarts from the top;
  *   * ?vm=1 plays part 1 on its own and stops at its end.
  *
  * It drives Chrome over the DevTools protocol, so it needs no npm packages:
@@ -24,12 +24,11 @@ import { join } from 'node:path';
 
 import { Part1, W, H, counterAt, END_COUNTER, PART1_SECONDS } from '../web/js/part1.js';
 import { TICK_HZ } from '../web/js/ports/image.js';
+import { timeline } from '../web/js/timeline.js';
 import { launch, sleep, ROOT } from './browser_lib.mjs';
 
 const table = JSON.parse(readFileSync(join(ROOT, 'web/data/parts.json'), 'utf8'));
-const starts = [];
-let DEMO_END = PART1_SECONDS;
-for (const p of table.parts) { starts.push(DEMO_END); DEMO_END += p.ticks / TICK_HZ; }
+const { starts, end: DEMO_END } = timeline(table);
 // the part on screen at `sec` (index into table.parts)
 const partAt = (sec) => { let k = 0; while (k + 1 < starts.length && sec >= starts[k + 1]) k++; return k; };
 

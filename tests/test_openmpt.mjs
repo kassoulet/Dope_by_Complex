@@ -4,6 +4,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { Song } from '../web/js/openmpt.js';
+import { timeline } from '../web/js/timeline.js';
+
+const { end } = timeline(JSON.parse(readFileSync('web/data/parts.json', 'utf8')));
 
 let passed = 0, failed = 0;
 const ok = (name, cond, detail) => { if (cond) { passed++; console.log('ok   ' + name); } else { failed++; console.log('FAIL ' + name + (detail ? '  ' + detail : '')); } };
@@ -11,7 +14,7 @@ const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
 
 const song = await Song.load(new Uint8Array(readFileSync('DOPE.MOD')));
 ok('28 channels', song.channels === 28, song.channels);
-ok('the song is longer than the demo (473 s)', song.duration > 473, song.duration);
+ok('the song is longer than the demo (' + end.toFixed(1) + ' s)', song.duration > end, song.duration);
 
 for (const sr of [44100, 48000]) {
   song.seek(0);

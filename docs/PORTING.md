@@ -116,11 +116,9 @@ its copy changes (the `ndiff` listings) and running the lock step.
   pending wake-up, RGBA buffers made in the worker and recycled, the chain computed while part 1
   plays, the song in an AudioWorklet.  The page's heap stays flat at 10 MB and no frame takes more than
   20 ms in headless Chrome.
-* **Timing is data, not code.**  Each script step ends at the first *frame* after its
-  tick count, so the part's length depends on how fast the machine drew.  The page
-  gives the port the measured length and the port spreads the difference over its
-  steps (`slackFor` in `part3.js`; every part but part 4 ends on the measured tick);
-  the lock step test does not, so that it stays exact.
+* **A part's length depends on the machine.**  Each script step ends at the first *frame* after its
+  tick count, so a slow machine runs over at every step.  The page first used lengths measured in the
+  interpreter, a slow machine; since it draws one picture per tick, the right lengths are the script's own.
 
 ## The tools
 

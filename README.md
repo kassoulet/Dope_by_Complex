@@ -38,7 +38,7 @@ Click the canvas to start.  Space pauses, left/right seek 5 s, `j`/`l` 10 s, Hom
 
 | url | what |
 |-----|------|
-| `/web/` | the whole demo, 7:52, then it loops |
+| `/web/` | the whole demo, 7:39, then it loops |
 | `/web/?vm=1` | part 1 on its own |
 | `/web/?autostart=1` | start without a click (used by the headless checks) |
 | `/web/?t=200` | pin the picture at 200 s (one frame, no audio) |
@@ -50,7 +50,7 @@ Click the canvas to start.  Space pauses, left/right seek 5 s, `j`/`l` 10 s, Hom
 
 * The loader's work is reproduced by `web/js/ports/image.js`: the block is placed at segment
   `0xf8b` in a 1 MB memory image and its 23-28 relocated words get `+ segment - 0x10`.  The
-  relocation lists and the length of each part are data in `web/data/parts.json`, **measured**
+  relocation lists are data in `web/data/parts.json`, **measured**
   by diffing a DOSBox-X snapshot of each part at its start against its block
   (`tools/blocksnap.py`, `tools/relocdiff.py`).  A port reads the demo's own tables, pictures
   and scripts out of that image.
@@ -60,8 +60,9 @@ Click the canvas to start.  Space pauses, left/right seek 5 s, `j`/`l` 10 s, Hom
   per tick, 70.086 a second**, two ticks ahead; the page shows each when its tick comes.  This is the only rate.
 * A part that continues on the previous screen (4, 5, 6) starts from the previous port's end state,
   which the worker computes by running that port to its end (`endScreen`).
-* The parts' measured lengths include a frame's time per script step; each port is given the
-  length and spreads the difference over its steps (`slackFor`), so every part ends on its tick.
+* **When a part starts**: `web/js/timeline.js`.  Nothing in the original waits for the music: the loader starts the
+  module, then loads and runs one part after the other.  So a part lasts what its script says, and the loader's pause
+  comes after it (`ticks` and `pause` in `parts.json`; "Part lengths and pauses" below).
 
 ## The oracle
 
@@ -86,39 +87,68 @@ The original's rate is **70.086 pictures a second** (mode 13h, one timer interru
 the only rate here.  On a machine that keeps up, parts 2, 3, 5, 6 and 7 make exactly one picture per tick (their
 main loop waits for it); part 4 draws all the time, and what counts is the last picture of each tick.
 
-Exact, measured 2026-12-26 with the code path the page uses (`advanceTo`), without the page's part lengths:
+Exact, measured 2026-12-26 with the code path the page uses (`advanceTo`):
 
 | part | pictures identical to the original's code at one per tick (64000 pixels + 768 DAC values) | jumps, skipped and repeated pictures identical to playing | ms per picture in node, mean / 99 % |
 |---|---|---|---|
-| 2 | 7296 of 7296 | 1914 of 1914 | 1.4 / 2.9 |
-| 3 | 3605 of 3605 | 893 of 893 | 1.2 / 3.2 |
-| 4 | 7430 of 7430 | 1740 of 1740 | 0.4 / 1.1 |
-| 5 | 4480 of 4480 | 1091 of 1091 | 0.8 / 1.9 |
-| 6 | 3990 of 3990 | 981 of 981 | 1.4 / 2.6 |
-| 7 | 2100 of 2100 | 629 of 629 | 1.9 / 3.9 |
+| 2 | 7296 of 7296 | 1720 of 1720 | 1.2 / 2.1 |
+| 3 | 3605 of 3605 | 882 of 882 | 0.9 / 2.3 |
+| 4 | 7430 of 7430 | 1740 of 1740 | 0.3 / 0.7 |
+| 5 | 4480 of 4480 | 1091 of 1091 | 0.8 / 1.8 |
+| 6 | 3990 of 3990 | 975 of 975 | 1.3 / 2.5 |
+| 7 | 2100 of 2100 | 618 of 618 | 2.1 / 5.8 |
 
 `node tests/test_rate.mjs original`, `node tests/test_rate.mjs jumps`.  "The original's code" is the interpreter described
 above (The oracle), with the interrupt delivered where the main loop waits for it (part 4: between two draws).  The final fades of parts 5 and
 6 and the last strip of part 7 are checked by `test_port3_run.mjs`, not here.
 
-In Firefox (headless, muted, `node tests/test_firefox.mjs`, machine load 4): 59.8 to 60.1 new pictures/s on a 60 Hz screen in parts
-2, 3, 4 (terrain), 6 and 7, out of 70 made by the worker; with `--hz 144` 69.6 to 70.6, so a faster screen changes nothing.  Fewer where
+In Firefox (headless, muted, `node tests/test_firefox.mjs`, machine load 5 to 6): 60.0 to 60.3 new pictures/s on a 60 Hz screen in parts
+2, 3, 4 (terrain), 6 and 7, out of 70 made by the worker; with `--hz 144` 70.0 to 70.3, so a faster screen changes nothing.  Fewer where
 the original itself repeats a picture: part 1 scrolls one pixel every second tick, part 4's fire steps on every second tick, and part 5
-moves slowly at the place measured.  40 of 40 checks, among them the canvas after 22 jumps and pauses,
+moves slowly at the place measured.  56 of 56 checks in both, among them the canvas after jumps, while paused and in each of the six pauses between parts,
 byte for byte the node picture of the tick shown.
 
 Not exact, or a choice:
 
 * **No motion is held back**: nothing in the original gets faster with the picture rate alone, except part 2's glow, and that takes one
   step per tick in the original too when it keeps up.  On a slower machine its trails lasted longer.
-* **The parts' lengths** come from a slow (interpreted) machine, so script steps last longer here than their tick counts:
-  part 2 is 904 ticks (12.9 s) longer than its script, the others 13 to 60 ticks.  Two DOSBox-X runs held part 2 for 105.95 s and 108.20 s; the page
-  plays 117.0 s, the script alone would be 104.1 s.  So part 3 and all that follows start late against the music, by about 10 s at
-  part 3.  Not changed: it would move the whole demo, and the loader's pauses between parts are not modelled either.
-* **A jump into part 2** just after the page has loaded replays up to 1,970 ticks: 8.2 and 8.9 s for the worst place (its end) in two Firefox runs
-  at load 5.5.  After 18 s of part 1 (the shortest wait tried) the worker has a screen for every 70 ticks (7.5 MB) and the same jump took 0.3 to 0.5 s.
+* **Part lengths and pauses**: next section.
+* **A jump into part 2** just after the page has loaded replays up to 1,150 ticks (1.2 and 1.4 s to its end in two Firefox runs at load 6, 3.6 s at load 15; it was 8 to 9 s).
+  After about 18 s of part 1 the worker has a screen for every 70 ticks (7.5 MB) and jumps there take 0.3 to 0.5 s.
 * A real card shows a picture while the program is still writing the next one (tearing); the page shows whole pictures.
 * Nobody has listened to the audio in these tests, and no Chrome was run (`test_browser.mjs`, `test_page_ports.mjs` and `perf.mjs` need it).
+
+## Part lengths and pauses: what is exact, what is not
+
+The loader (block 0, `0x10be`..`0x12d9`) never looks at the music and never restarts it: it reads the next part's program from
+`DOPE.EXE`, relocates it, runs it, and goes on when it exits.  In one DOSBox-X run the music driver stopped at order 44; parts 5, 6
+and 7 started all the same.  So what decides a start is the lengths and pauses before it.
+
+| part | script, ticks | seconds | pause before it, s: DOSBox-X runs | page | starts on the page | music there |
+|---|---|---|---|---|---|---|
+| 1 | 2688 | 38.35 | 0.289 0.287 (0.907) | 0.288 | 0:00.29 | order 0 row 1 |
+| 2 | 7296 | 104.10 | 0.13 0.17 0.16 | 0.15 | 0:39.00 | order 3 row 1 |
+| 3 | 3605 | 51.44 | 0.12 0.14 0.20 | 0.15 | 2:23.25 | order 29 row 34 |
+| 4 | 7430 | 106.01 | 0.25 0.39 | 0.32 | 3:15.00 | order 42 row 44 |
+| 5 | 4544 | 64.83 | 0.13 | 0.13 | 5:01.14 | order 69 row 44 |
+| 6 | 4027 | 57.46 | 0.47 | 0.47 | 6:06.44 | order 86 row 19 |
+| 7 | 2450 | 34.96 | 0.43 | 0.43 | 7:04.33 | order 101 row 1 |
+
+* **The lengths are exact** for a machine that makes a picture per tick (the first table).  On a slower one every script step runs over.
+* **The pauses are a choice**: the mean of the DOSBox-X runs.  They are reading, unpacking and setting up, all speed of the machine; the code has no
+  fixed wait there.  DOSBox-X reads the file from the host's memory, so a 1995 PC with a disk took longer, by an unknown amount.  The pauses before parts 5, 6 and 7 come from a single
+  run and are good to about 0.1 s, and why parts 6 and 7 take three times as long is not known.  The third start of part 1 (0.907) was left out.
+* **The start against the music, page and DOSBox-X** (`node tests/test_starts.mjs`, music rows read from the guest's memory).  Positive: later in DOSBox-X.
+  Part 1: 0.00, +0.62, 0.00 s; part 2: 0.00, +0.65, +0.06; part 3: +1.81, +4.74, +7.59; part 4: +1.95, +8.49; part 5: +8.72; part 6: +8.87; part 7: +9.80 s.
+  Parts 3 to 7 differ because the emulated machine did not keep up: part 2 ran 1.85, 4.10 and 7.48 s over its script,
+  part 3 0.21 and 0.82, part 4 0.23, part 5 0.15, part 6 0.93 s.  No run started a part earlier than the page by more than 0.01 s.  There is no recording of a machine
+  that keeps up all the way, so the starts of parts 3 to 7 are computed, not observed.
+* **During a pause** the last picture stays, as in the original: a part sets the video mode only just before its first tick.  After part 2 that is a white
+  screen, after part 6 a black one.  Before part 1 the original is still in text mode; the page shows black.
+* **The music's speed**: the original's first three patterns are 0.5 % faster than libopenmpt's (the sound card's timer counts in 320 us steps).  The page
+  starts each part on the original's row, so its pause before part 2 is 0.36 s instead of 0.15; within part 1 the music drifts up to 0.21 s behind the original's.
+  Computed for 48 kHz.  libopenmpt rounds a tick to whole samples, so at 44.1 kHz the music is up to 0.07 s ahead at the end, and at 96 kHz 0.21 s behind (calculated).
+* The page ends (7:39) with part 7, as the original does, which then goes back to text mode; the module would go on to 8:34.
 
 ## Layout
 
@@ -131,10 +161,11 @@ web/js/audioworklet.js  runs it on the audio thread and reports the song clock
 web/vendor/           libopenmpt compiled to WebAssembly (chiptune3's build) and its licences
 web/js/rnc.js         RNC ProPack decompressor -- reads the blocks out of DOPE.EXE
 web/js/part1.js       part 1 transcoded: picture + scroll + palette, written as pixels
-web/js/emuparts.js    the timeline of parts 2..7 and the canvas painting
+web/js/timeline.js    when each part starts, on the song's clock
+web/js/emuparts.js    parts 2..7: the worker's pictures on the canvas
 web/js/emuworker.js   the worker that runs a port at the page clock's pace, one 8 bit RGBA picture per tick (buffers recycled)
 web/js/ports/         the ports: image.js (loader), index.js, engine3d.js, raster3.js, part2..7.js
-web/data/             parts.json (relocation, lengths)
+web/data/             parts.json (relocation, lengths, pauses)
 tools/vm/             the oracle: x86 interpreter, recompiler, VGA/DAC model, machine, partvm.js
 tools/                extraction, DOSBox-X capture and snapshot, differential tests, renderers
 tests/                regression tests (tests/data: the screens the lock step tests start parts 4..6 from)
@@ -159,6 +190,7 @@ node tests/test_engine3.mjs [--quick]  # the 3D engine's routines against block 
 node tests/test_port3_run.mjs [--block 2|3|5|6|7] [--poly]   # a 3D part's port in lock step, whole part (--poly: polygon by polygon)
 node tests/test_rate.mjs original [block...]   # one picture per tick, the page's code path against the original (block 2: 20 min)
 node tests/test_rate.mjs jumps [block...]      # jumps, skipped and repeated pictures = playing; ms per picture
+node tests/test_starts.mjs [44100]             # the parts' starts against the music, page and DOSBox-X, differences in seconds
 node tests/test_firefox.mjs [--url URL]        # the real page in muted headless Firefox: pictures/s, pause, jumps byte for byte
 node tests/test_browser.mjs      # the real page in headless Chrome: audio, pause, seek, loop
 node tests/test_page_ports.mjs   # the real page shows the ports' pictures (parts 3, 5, 7 byte for byte)
@@ -175,6 +207,7 @@ node tools/difftrace2.mjs 6 --n 600000 --out build/diff6
 # ground truth from the original (needs DOSBox-X and Xvfb)
 python3 tools/refcapture.py --start 18 --seconds 8 --interval 2 --out build/ref
 python3 tools/blocksnap.py --seconds 470 --out build/snap      # every part at its start
+python3 -I tools/startrows.py    # the music's row at each start, from those snapshots (tests/data/dosbox_starts.json)
 ```
 
 ## Part 1: transcoded

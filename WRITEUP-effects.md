@@ -2,7 +2,7 @@
 
 *DOPE* by **Complex** (code jmagic, jugi, reward), released at The Gathering 1995. `DOPE.EXE` is 584,133 bytes: a DOS MZ header followed by eight
 RNC ProPack (method 1) blocks (a loader with a Gravis UltraSound replay routine, then seven demo parts), and `DOPE.MOD`, a 28 channel module (957,334 bytes,
-8:34 as libopenmpt counts it). The page plays 7:53 of picture, then loops. Everything below was read out of the demo's own blocks; "block N +0xXXXX" is a
+8:34 as libopenmpt counts it). The page plays 7:39 of picture, then loops. Everything below was read out of the demo's own blocks; "block N +0xXXXX" is a
 file offset in the unpacked block N (the code's own addresses are that minus 0x100).
 
 ## 0. At a glance
@@ -10,14 +10,14 @@ file offset in the unpacked block N (the code's own addresses are that minus 0x1
 | part | length | on screen | trick |
 |------|-------:|-----------|-------|
 | 1 | 38 s | the COMPLEX logo | a 320 pixel window onto a 1024 pixel picture, palette made from two ramps |
-| 2 | 117 s | credits, "phong BLUR motion" | polygons on a band buffer, the screen is a recursive blur of it |
-| 3 | 52 s | "7800 PHONG polys" | per pixel lookup of the interpolated normal |
+| 2 | 104 s | credits, "phong BLUR motion" | polygons on a band buffer, the screen is a recursive blur of it |
+| 3 | 51 s | "7800 PHONG polys" | per pixel lookup of the interpolated normal |
 | 4 | 106 s | "FIRE clouds", "FRACTAL scape", checker floor | two layers in one byte, a palette that is a 16 x 16 mix table |
 | 5 | 65 s | "phong ENV mapping", "BUMP glow" | the lighting table is rebuilt every tick |
-| 6 | 58 s | "SHADOW volume", "material MORPH", "METAL shading" | lights that follow the camera, palette cross fade per tick |
-| 7 | 36 s | "multiple LIGHT sources", "1995 WORLD domination" | five blobs added into the lookup picture every frame |
+| 6 | 57 s | "SHADOW volume", "material MORPH", "METAL shading" | lights that follow the camera, palette cross fade per tick |
+| 7 | 35 s | "multiple LIGHT sources", "1995 WORLD domination" | five blobs added into the lookup picture every frame |
 
-Lengths are the measured ones in `web/data/parts.json` (timer interrupts divided by 70.086 Hz). Parts 2, 3, 5, 6, 7 are one software 3D engine assembled five
+Lengths are the scripts' own, `web/data/parts.json` (timer interrupts divided by 70.086 Hz). Parts 2, 3, 5, 6, 7 are one software 3D engine assembled five
 times (section 2); part 4 has no polygons at all. The only effect-level asset that is not code is data in the blocks: pictures, palettes, meshes, a
 quarter sine, warp fields.
 
@@ -312,8 +312,8 @@ Lock step: 1,053 frames plus the final strip and the 350 tick wait.
   is **not** pixel compared against DOSBox for these parts, because it is not deterministic in the counter (the credit band differed between two DOSBox runs).
 * **The lock step owns the timer**: the original's interrupt is held back and delivered k = 1, 2, 3, 2 ... ticks at a time between frames, so a frame is never interrupted.
   A real machine's interrupt fires mid frame, so what a frame shows depends on the machine's speed; the page takes the case of a machine that keeps up: one picture per tick (`tests/test_rate.mjs`).
-* **Timing on the page is measured, not derived**: the page drives each port at `TICK_HZ = 70.086` from the audio clock; each script step ends on the first frame after its tick
-  count, so a part's length depends on how fast the machine drew; the lengths in `parts.json` come from the interpreter at 100,000 instructions per tick (a slow machine: part 2 is 904 ticks longer than its script), and each port is given its part's length and spreads
-  the difference over its steps (`slackFor`). A step may therefore end a few ticks off the original's on a given run.
+* **Timing**: the page drives each port at `TICK_HZ = 70.086` from the audio clock. Each script step ends on the first frame after its tick
+  count, so a part's length depends on how fast the machine drew; the page plays the scripts' own lengths, those of a machine that keeps up. Between two parts it holds the last picture
+  for the loader's pause, 0.13 to 0.47 s as measured in DOSBox-X (a real PC with a disk took longer). README, "Part lengths and pauses".
 * **Sound is approximated**: libopenmpt's rendering (8 tap sinc) stands in for the GUS replay routine; the pictures do not depend on it.
 * **Seeking** in parts 2 to 7 restarts the part's port and fast forwards it, and gives the same picture as playing (`tests/test_rate.mjs jumps`); the screens that parts 4, 5, 6 inherit are computed by running the previous port to its end.

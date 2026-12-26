@@ -161,26 +161,14 @@ export class Part3 {
     return this.vram;
   }
 
-  /** What the main loop does after a frame: leave the step when its ticks are up. */
+  /**
+   * What the main loop does after a frame: leave the step when its ticks are up.  The original looks only
+   * once a frame, so on a slow machine a step runs over; at one frame per tick it lasts what the script says.
+   */
   scriptCheck() {
     if (this.done || this.ending) return;
     this.setD(this.A.frames, this.d(this.A.frames) + 1);
-    if (this.d(this.A.ticks) >= this.cfg.script[this.step].ticks + this.slackFor(this.step)) this.nextStep();
-  }
-
-  /**
-   * The original leaves a script step at the first FRAME after its tick count is up, so every step
-   * runs a frame's time over, and a part's length depends on how fast the machine drew.  The page
-   * knows the length it measured (`opts.ticks`); given it, the port spreads the difference over the
-   * steps (whole ticks, as evenly as it can).  Without it the port is exact, which is what the
-   * lock step test needs.
-   */
-  slackFor(step) {
-    const t = this.opts && this.opts.ticks;
-    if (!t) return 0;
-    const steps = this.cfg.script, sum = steps.reduce((n, st) => n + (st.ticks || 0), 0);
-    const per = Math.max(0, (t - sum - (this.cfg.endTicks || 0)) / steps.length);
-    return Math.floor((step + 1) * per) - Math.floor(step * per);
+    if (this.d(this.A.ticks) >= this.cfg.script[this.step].ticks) this.nextStep();
   }
 
   /** The script has run out. */
@@ -196,7 +184,7 @@ export class Part3 {
 
   /** How many passes the main loop makes at one per tick: every step ends at the first pass with its ticks up. */
   get loopTicks() {
-    return this._loopTicks ??= this.cfg.script.reduce((n, st, i) => n + Math.max(1, st.ticks + this.slackFor(i)), 0);
+    return this._loopTicks ??= this.cfg.script.reduce((n, st) => n + Math.max(1, st.ticks), 0);
   }
 
   /**

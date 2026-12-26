@@ -11,13 +11,13 @@ import { join } from 'node:path';
 import { launch, sleep, ROOT } from './browser_lib.mjs';
 import { findBlocks } from '../web/js/rnc.js';
 import { PortRunner } from '../web/js/ports/index.js';
+import { timeline } from '../web/js/timeline.js';
 import { inflateRawSync } from 'node:zlib';
 
 const TICK_HZ = 70.086;
 const table = JSON.parse(readFileSync(join(ROOT, 'web/data/parts.json'), 'utf8'));
 const blocks = findBlocks(new Uint8Array(readFileSync(join(ROOT, 'DOPE.EXE')))).map((b) => b.data);
-const p1End = table.part1Ticks / TICK_HZ;
-const starts = []; { let t = p1End; for (const p of table.parts) { starts.push(t); t += p.ticks / TICK_HZ; } }
+const { starts } = timeline(table);
 const partAt = (sec) => { let k = 0; while (k + 1 < starts.length && sec >= starts[k + 1]) k++; return k; };
 
 // the chain as the worker makes it: a part that continues on the previous screen starts from where that one ends

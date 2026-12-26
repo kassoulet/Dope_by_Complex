@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { findBlocks } from '../web/js/rnc.js';
 import { PortRunner } from '../web/js/ports/index.js';
 import { TICK_HZ } from '../web/js/ports/image.js';
-import { Part1, PART1_SECONDS, END_COUNTER } from '../web/js/part1.js';
+import { Part1 } from '../web/js/part1.js';
+import { timeline } from '../web/js/timeline.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i < 0 ? dflt : process.argv[i + 1]; };
@@ -26,9 +27,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---- what the ports make in node
 const exe = new Uint8Array(readFileSync(join(ROOT, 'DOPE.EXE')));
 const blocks = findBlocks(exe).map((b) => b.data);
-const parts = JSON.parse(readFileSync(join(ROOT, 'web/data/parts.json'), 'utf8')).parts;
-const starts = []; { let t = PART1_SECONDS; for (const p of parts) { starts.push(t); t += p.ticks / TICK_HZ; } }
-const part1 = new Part1(blocks[1]);
+const table = JSON.parse(readFileSync(join(ROOT, 'web/data/parts.json'), 'utf8')), { parts } = table;
+const { starts, ends: partEnds, part1, end: demoEnd } = timeline(table);
+const picture1 = new Part1(blocks[1]);
 const ends = [], saved = new Map();
 const make = (k) => new PortRunner(blocks[parts[k].block], parts[k], parts[k].screen ? endScreen(k - 1) : null, k ? undefined : saved);
 function endScreen(k) { if (!ends[k]) { const r = make(k); r.advanceTo(1e9); ends[k] = r.snapshot(); } return ends[k]; }
@@ -103,11 +104,12 @@ try {
   const until = async (code, what, ms = 40000) => { const t0 = Date.now(); for (;;) { const v = await run(code); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout: ' + what); await sleep(50); } };
   await until('window.__dope && __dope.started && __dope.t > 0.5', 'the demo to start');
   // jump and wait until the picture of the new place is on the canvas
+  const expectTick = (sec) => { const k = starts.findLastIndex((s) => sec >= s); return k < 0 ? 0 : Math.min(parts[k].ticks, Math.floor((sec - starts[k]) * TICK_HZ)) - 1; };
   const jump = async (sec) => {
     const t0 = Date.now();
     await run(`(__dope.seek(${sec}), 1)`);
     await sleep(60);
-    await until(`(() => { const s = __dope.status, m = /tick (\\d+) of/.exec(s); const k = ${starts.findLastIndex((s) => sec >= s)}; return k < 0 ? /part 1 --/.test(s) : s.startsWith('part ' + (k + 2) + ' ') && !/seeking/.test(s) && m && +m[1] >= ${Math.floor((sec - (starts.findLast((s) => sec >= s) ?? 0)) * TICK_HZ) - 1}; })()`, `the picture at ${sec} s`);
+    await until(`(() => { const s = __dope.status, m = /tick (\\d+) of/.exec(s); const k = ${starts.findLastIndex((s) => sec >= s)}; return k < 0 ? /part 1 --/.test(s) : s.startsWith('part ' + (k + 2) + ' ') && !/seeking/.test(s) && m && +m[1] >= ${expectTick(sec)}; })()`, `the picture at ${sec} s`);
     return Date.now() - t0;
   };
   // paused: the canvas against node, at the tick the page says it shows
@@ -115,10 +117,15 @@ try {
     await sleep(400);
     const s = await run('({ status: __dope.status, digest: __dope.digest })');
     const c = /counter (\d+)/.exec(s.status), m = /^part (\d) .*tick (\d+) of/.exec(s.status);
-    const want = c ? fnv(part1.rgba(Number(c[1]), new Uint8Array(256000))) : m ? digestAt(m[1] - 2, Number(m[2])) : 'no tick in the status';
+    const want = c ? fnv(picture1.rgba(Number(c[1]), new Uint8Array(256000))) : m ? digestAt(m[1] - 2, Number(m[2])) : 'no tick in the status';
     ok(`${name}: ${c ? 'counter ' + c[1] : 'part ' + (m && m[1]) + ' tick ' + (m && m[2])}, canvas = node, byte for byte`, s.digest === want, `${s.digest} ${want} ${s.status}`);
   };
   console.log(`load ${loadavg()[0].toFixed(1)}`);
+  // the page has just loaded, nothing is prepared: the worst jump, near the end of part 2, where every picture depends on those before
+  await run('(__dope.pause(), 1)');
+  const fresh = await jump(partEnds[0] - 1);
+  await compare(`first jump on a fresh page, to the end of part 2 (${fresh} ms)`);
+  await run('(__dope.play(), 1)');
   const places = [[-1, 8], ...parts.map((p, k) => [k, 20])];
   places.splice(4, 0, [2, 60]); // part 4 twice: fire, terrain
   for (const [k, into] of places) {
@@ -139,6 +146,23 @@ try {
     const took = await jump((k < 0 ? 0 : starts[k]) + into);
     await compare(`jump (${took} ms)`);
   }
+  // the pauses between the parts: the last picture stays
+  ok(`the demo lasts ${demoEnd.toFixed(3)} s`, Math.abs(await run('__dope.duration') - demoEnd) < 1e-6);
+  const gaps = [[part1[1], starts[0]], ...starts.slice(1).map((s, k) => [partEnds[k], s])];
+  for (const [i, [a, b]] of gaps.entries()) {
+    const took = await jump((a + b) / 2);
+    await compare(`the pause before part ${i + 2} (${took} ms)`);
+    const s = await run('__dope.status'), last = i ? `tick ${parts[i - 1].ticks} of` : 'counter 5376 ';
+    ok(`   it shows the last picture of part ${i + 1}`, s.includes(last), s);
+  }
+  await run('(__dope.seek(0.1), 1)'); await sleep(200);
+  ok('before part 1: black', await run('__dope.ink') === 0);
+  // playing through a pause: the last picture arrives, then the next part
+  await jump(starts[1] - 1);
+  await run('(__dope.play(), 1)');
+  const seen = await run(`(async () => { const s = new Set(), a = performance.now(); while (performance.now() - a < 2000) { await new Promise(requestAnimationFrame); const m = /^part (\\d) .*tick (\\d+) of/.exec(__dope.status); if (m) s.add(m[1] + ':' + m[2]); } return [...s]; })()`);
+  ok('playing from part 2 into part 3: the last picture and then the next part', seen.includes('2:' + parts[0].ticks) && seen.some((x) => x.startsWith('3:')), seen.slice(-5).join(' '));
+  await run('(__dope.pause(), 1)');
   // a drag of the seek bar: many jumps at once, the last one counts
   await run(`(() => { for (let i = 0; i < 60; i++) __dope.seek(${starts[0] + 40} + i); return 1; })()`);
   await sleep(200);
@@ -146,7 +170,6 @@ try {
   await compare('60 jumps in a row');
   ok('at the last one', Math.abs(Number(/tick (\d+)/.exec(await run('__dope.status'))[1]) - 99 * TICK_HZ) < 3);
   ok('no errors on the page', errors.length === 0, errors.slice(0, 3).join(' | '));
-  void END_COUNTER;
 } catch (e) { failed++; console.log('FAIL', e.message, errors.slice(0, 3).join(' | ')); }
 console.log(`load ${loadavg()[0].toFixed(1)}; ${passed}/${passed + failed} passed`);
 await quit(failed ? 1 : 0);

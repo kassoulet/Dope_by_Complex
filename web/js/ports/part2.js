@@ -40,9 +40,9 @@ const u16 = (v) => v & 0xffff;
  * Where a jump may start.  The glow is a feedback loop, so a picture depends on all the pictures before
  * it; but the loop forgets.  [from, sure]: a run started at tick `from` with an empty screen has the same
  * picture, byte for byte, as the uninterrupted run from tick `sure` on.  Found by trying a start every
- * 35 ticks; checked by tests/test_rate.mjs.
+ * 20 ticks (10 after 6000); checked by tests/test_rate.mjs.
  */
-export const STARTS = [[0, 0], [245, 767], [665, 1072], [1015, 1306], [2065, 2726], [2835, 3068], [3185, 3647], [4060, 4367], [5320, 5725], [5915, 5931], [6230, 7213]];
+export const STARTS = [[0, 0], [840, 1145], [1020, 1888], [1120, 2159], [1540, 2267], [2020, 2687], [2900, 3170], [3440, 3981], [4180, 4477], [4780, 5176], [5560, 5846], [6040, 6661], [6910, 7165], [6940, 7216]];
 export const SAVE_EVERY = 70; // ticks between the screens kept for later jumps
 
 export class Part2 extends Part3 {
@@ -159,7 +159,7 @@ export class Part2 extends Part3 {
     if (this.done || this.ending) return;
     this.setD(this.A.frames, this.d(this.A.frames) + 1);
     const t = this.cfg.script[this.step].ticks;
-    if (t !== null && this.d(this.A.ticks) >= t + this.slackFor(this.step)) this.nextStep();
+    if (t !== null && this.d(this.A.ticks) >= t) this.nextStep();
   }
 
   /** 0x370c.. -- the band, the recursive shade, the label, the screen, the next band */

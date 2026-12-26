@@ -10,14 +10,14 @@ shape "is" (a cat, an octopus) are my reading of the render, not something the d
 | part | length | labels on screen | the 3D object | the trick |
 |------|-------:|------------------|---------------|-----------|
 | 1 | 38 s | the COMPLEX logo | none | a window onto a 1344 line picture, palette from two ramps |
-| 2 | 117 s | "phong BLUR motion", credits | a slab with a hole (250 vertices), a double ring like a letter C (432) | the screen fed back into itself, 81 % old picture |
-| 3 | 52 s | "7800 PHONG polys" | a lumpy sphere (514) | phong by two table lookups per pixel |
+| 2 | 104 s | "phong BLUR motion", credits | a slab with a hole (250 vertices), a double ring like a letter C (432) | the screen fed back into itself, 81 % old picture |
+| 3 | 51 s | "7800 PHONG polys" | a lumpy sphere (514) | phong by two table lookups per pixel |
 | 4 | 106 s | "FIRE clouds", "FRACTAL scape" | none | fire by warping a buffer into itself, a voxel landscape, two pictures in one byte |
 | 5 | 65 s | "phong ENV mapping", "BUMP glow" | a tube folded like a worm (432) | a lighting table that breathes; the checker floor of part 4 kept underneath |
-| 6 | 58 s | "SHADOW volume", "material MORPH", "METAL shading" | a cat (352), two crossed rings (256) | lights that follow the camera; the palette cross-fades every tick |
-| 7 | 36 s | "multiple LIGHT sources", "1995 WORLD domination" | an eight armed star (1446) | five moving blobs painted into the lookup table every frame |
+| 6 | 57 s | "SHADOW volume", "material MORPH", "METAL shading" | a cat (352), two crossed rings (256) | lights that follow the camera; the palette cross-fades every tick |
+| 7 | 35 s | "multiple LIGHT sources", "1995 WORLD domination" | an eight armed star (1446) | five moving blobs painted into the lookup table every frame |
 
-(Lengths are the measured ones, `web/data/parts.json`.)
+(Lengths are the scripts' own, `web/data/parts.json`: a machine that makes a picture per tick.)
 
 ### Part 1: the logo
 

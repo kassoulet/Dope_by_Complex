@@ -643,7 +643,7 @@ that is what the page uses (`tools/vm/partvm.js`, data in `web/data/parts.json`)
 * **Clock.** Every part runs off its INT 8 at the monitor's rate.  Run to their
   exit with one interrupt per 100,000 instructions they last 8200, 3665, 7443,
   4557, 4063 and 2494 interrupts (blocks 2..7), +2688 for part 1: 33,110 ticks,
-  7:52 at 70.086 Hz.  DOSBox-X's wall clock durations agree to a few percent
+  7:52 at 70.086 Hz.  (A slow machine; since 2026-12-26 the page uses the scripts' own lengths, see the end.)  DOSBox-X's wall clock durations agree to a few percent
   (3665 ticks = 52.3 s measured, 53.7 s second run).  The ISR's retrace waits
   are made to end at once (`vga.fastRetrace`) so interrupts are cheap.
 * **Not deterministic.** Two DOSBox runs froze at the same counter (127) with
@@ -740,8 +740,30 @@ Question: does the page draw what the original draws on a machine that keeps up,
 * **Speed.**  The polygon loops read their gradients and slopes from `cs` once per triangle instead of once per pixel or row: 25 % less
   time in part 2's last third.  All 22,979 pictures of parts 2, 3, 5, 6 and 7, and all their variables, are the same before and after.  (The
   comparisons with the original at one tick per picture ran on the slower version for parts 2, 3, 5, 6 and 7; the lock-step tests were run again after it.)
-* **Part lengths: open.**  The lengths in `parts.json` were measured in the interpreter at 100,000 instructions per tick, a slow
+* **Part lengths: open at the time, settled in the next section.**  The lengths in `parts.json` were measured in the interpreter at 100,000 instructions per tick, a slow
   machine.  At one picture per tick every script step lasts exactly its ticks: 7296 for part 2 instead of 8200 (12.9 s
   less), 3605, 7430, 4544, 4027 and 2450 for the others (0.2 to 0.9 s less each).  The two unfrozen DOSBox-X runs held part 2's
   timer for 105.95 s and 108.20 s; 7296 ticks are 104.1 s, 8200 are 117.0 s.  Changing it moves all later parts against the music, and the
   loader's pauses between parts (0.2 to 1.7 s in those runs) are not modelled either, so the lengths were left alone.
+
+## Session 2026-12-26, second: when each part starts
+
+Question: how long is each part, and what lies between two parts?
+
+* **Does anything wait for the music?**  No.  Block 0 from `0x10be`: open `DOPE.EXE`, seek to the next program in it (eight more
+  MZ files follow the first), read it in 32 KB pieces, add the segment to its relocations, jump to it; on `int 21h/4Ch` free its memory and go
+  round again, until a program exits with 0xff (the last one, 53 bytes, does only that).  No port, no counter, no driver call.  And one DOSBox-X run
+  (`build/blocksnap.log`) lost its music at order 44 row 0: parts 5, 6 and 7 started all the same.
+* **What is in a pause.**  Reading, relocating, unpacking (RNC), the part's setup.  Run in the interpreter, the setup up to the timer's
+  installation is 7,735 to 137,283 instructions, 958,184 in part 4, with two waits for the retrace at most.  Parts 2, 3 and 7 set mode 13h only 1,700 instructions or
+  fewer before the timer, so the screen of the part before stands through the pause.
+* **Clock for the measurement.**  The snapshots contain the music driver's order (`0x3280` of block 0), row (`0x327d`) and ticks left in the row
+  (`0x327b`).  The emulator is frozen while a snapshot is taken, so this clock has no error from it, unlike the log's seconds.  The driver's tick is
+  a whole number of the sound card's 320 us steps, 70 and 64: that agrees with the parts' own interrupt counts (623 music ticks = 13.955 s or, with the row counter
+  running down, 619 = 13.866 s; the part counted 13.869 s, so the counter runs down).
+* **Corrected on the way**: the 1.6 and 1.1 s between the log's lines for parts 5/6 and 6/7 are not pauses only.  Parts 5 and 6 give the timer back and then fade for 65 and
+  37 retraces.  The pauses are 0.47 and 0.43 s.
+* **libopenmpt** rounds a tick down to whole samples (983 at 48 kHz for 20.492 ms), so its time for a row depends a little on the output rate.  A first version
+  of `songTime()` used the exact tempo and was 0.24 s off at part 7; `tests/test_starts.mjs` found it.
+* **`STARTS`** (part 2) was made again for the script's lengths, with a start every 20 ticks, 10 after tick 6000.  Starts now meet the real run up to 6970 -> 7248,
+  so the longest replay is 1,150 ticks instead of 1,970.

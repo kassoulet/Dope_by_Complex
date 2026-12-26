@@ -4,7 +4,7 @@
  *
  * The page plays the demo in order.  Part 1 is the original's own picture and palette, transcoded
  * from DOPE.EXE (web/js/part1.js) and driven by the song clock, so the first 38 s are the 1995
- * thing; when the part's counter runs out the page hands over to the ports of parts 2..7
+ * thing; then the page hands over to the ports of parts 2..7
  * (web/js/ports/, run in a worker by emuworker.js).  `?vm=1` plays part 1 on its own.
  *
  * Transport: one song clock (the number of audio frames rendered) drives every picture, so pause
@@ -15,7 +15,7 @@
 
 import { findBlocks } from "./rnc.js";
 import { EmuParts } from "./emuparts.js";
-import { Part1, W, H, counterAt, END_COUNTER, TICKS_PER_SECOND, COUNTS_PER_TICK } from "./part1.js";
+import { Part1, W, H, counterAt, END_COUNTER, PART1_SECONDS } from "./part1.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
@@ -28,7 +28,6 @@ const aspectBtn = $("aspect");
 const params = new URLSearchParams(location.search);
 const originalMode = params.has("vm") || params.get("part") === "1"; // part 1 only
 const stillSeconds = params.has("t") ? Math.max(0, Number(params.get("t")) || 0) : null;
-const PART1_SECONDS = END_COUNTER / COUNTS_PER_TICK / TICKS_PER_SECOND;
 
 const pctx = canvas.getContext("2d");
 pctx.imageSmoothingEnabled = false;
@@ -40,8 +39,9 @@ let bytes = null;
 let audio = null;
 let node = null;
 let sr = 44100;
-let duration = originalMode ? PART1_SECONDS : 473; // replaced by the part lengths once DOPE.EXE is read
-let emu = null; // parts 2..7, run from the original code
+let duration = originalMode ? PART1_SECONDS : 460; // replaced by the part lengths once DOPE.EXE is read
+let emu = null; // parts 2..7 and the times of all parts
+let part1Start = 0; // the module plays for a moment before part 1 is loaded
 let started = false;
 let clockOn = false; // the clock only runs once DOPE.EXE, the module and the audio are ready
 let paused = false;
@@ -204,7 +204,8 @@ async function start() {
     const blocks = findBlocks(await fetchBytes("../DOPE.EXE")).map((b) => b.data);
     part = new Part1(blocks[1]);
     if (!originalMode) {
-      emu = await EmuParts.load(blocks, PART1_SECONDS);
+      emu = await EmuParts.load(blocks);
+      part1Start = emu.part1[0];
       duration = emu.end;
     }
   } catch (err) {
@@ -234,13 +235,14 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-// The demo in order: part 1's own frames until its counter runs out, then the ports.
+// The demo in order: part 1's own frames, then the ports.  Between two parts the last picture stays.
 function drawAt(t) {
-  const counter = counterAt(t);
-  if (part && counter < END_COUNTER) {
+  const counter = counterAt(t - part1Start);
+  if (part && (emu ? t < emu.starts[0] : counter < END_COUNTER)) {
     playing = "part1";
     partImage = partImage || pctx.createImageData(W, H);
-    part.rgba(counter, partImage.data);
+    if (t < part1Start) for (let i = 0; i < partImage.data.length; i += 4) partImage.data.set([0, 0, 0, 255], i); // the original is still in text mode
+    else part.rgba(counter, partImage.data);
     pctx.putImageData(partImage, 0, 0);
     status.textContent =
       `original part 1 -- counter ${counter} / ${END_COUNTER}` +
@@ -318,7 +320,7 @@ if (stillSeconds !== null) {
   run(async () => {
     const blocks = findBlocks(await fetchBytes("../DOPE.EXE")).map((b) => b.data);
     part = new Part1(blocks[1]);
-    if (stillSeconds >= PART1_SECONDS) emu = await EmuParts.load(blocks, PART1_SECONDS);
+    if (!originalMode) { emu = await EmuParts.load(blocks); part1Start = emu.part1[0]; }
     drawAt(stillSeconds);
     // a part answers a moment later (the worker has to move its clock): keep asking
     if (emu) setInterval(() => drawAt(stillSeconds), 250);

@@ -6,12 +6,13 @@
  * collections seen as drops of the heap.
  */
 import { readFileSync } from 'node:fs';
+import { timeline } from '../web/js/timeline.js';
 import { launch, sleep, ROOT } from '../tests/browser_lib.mjs';
 
 const SECS = Number(process.argv[2] || 8);
 const table = JSON.parse(readFileSync(ROOT + '/web/data/parts.json', 'utf8'));
 const TICK_HZ = 70.086;
-const starts = []; { let t = table.part1Ticks / TICK_HZ; for (const p of table.parts) { starts.push(t); t += p.ticks / TICK_HZ; } }
+const { starts } = timeline(table);
 const f1 = (x) => (Math.round(x * 10) / 10).toString();
 const sum = (p) => (p ? `n ${p.n} mean ${f1(p.sum / p.n)} max ${f1(p.max)} over ${p.over}` : '-');
 
