@@ -104,7 +104,7 @@ eq('pan at counter 1050', part.panPixels(1050), 1);
 eq('line start at counter 5376', part.lineStart(5376), 1343);
 eq('one pixel of scroll per four counts', part.lineStart(4096) - part.lineStart(0), 1024);
 eq('the counter runs 2 counts per interrupt', COUNTS_PER_TICK, 2);
-eq('69 interrupts per second', TICKS_PER_SECOND, 69);
+eq('one interrupt per retrace: 70.086 per second', TICKS_PER_SECOND, 70.086);
 eq('part 1 ends at counter 0x1500', END_COUNTER, 0x1500);
 
 // ------------------------------------------------------------------ palette
@@ -174,14 +174,14 @@ for (const [counter, digest] of EXPECTED) {
 }
 
 {
-  // The original's clock: 69 interrupts/s, 2 counts each, 39 s of part 1.
+  // The original's clock: 70.086 interrupts/s, 2 counts each, 38.4 s of part 1.
   eq('counter after 0 s', counterAt(0), 0);
-  eq('counter after 1 s', counterAt(1), 138);
-  eq('counter after 10 s', counterAt(10), 1380);
+  eq('counter after 1 s', counterAt(1), 140);
+  eq('counter after 10 s', counterAt(10), 1400);
   eq('the counter stops at the end of part 1', counterAt(39), END_COUNTER);
   eq('and stays there', counterAt(600), END_COUNTER);
   // The page uses this boundary to hand over to the reconstruction.
-  ok('part 1 is 38.96 s long', Math.abs(PART1_SECONDS - 38.9565) < 1e-3, String(PART1_SECONDS));
+  ok('part 1 is 38.35 s long', Math.abs(PART1_SECONDS - 38.3529) < 1e-3, String(PART1_SECONDS));
   eq('the frame before the end is still part 1', counterAt(PART1_SECONDS - 0.01) < END_COUNTER, true);
   eq('the boundary frame is the last one', counterAt(PART1_SECONDS), END_COUNTER);
 }

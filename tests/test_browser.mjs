@@ -22,11 +22,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { Part1, W, H, counterAt, END_COUNTER } from '../web/js/part1.js';
+import { Part1, W, H, counterAt, END_COUNTER, PART1_SECONDS } from '../web/js/part1.js';
 import { TICK_HZ } from '../web/js/ports/image.js';
 import { launch, sleep, ROOT } from './browser_lib.mjs';
 
-const PART1_SECONDS = END_COUNTER / 138; // 69 interrupts/s, counter += 2
 const table = JSON.parse(readFileSync(join(ROOT, 'web/data/parts.json'), 'utf8'));
 const starts = [];
 let DEMO_END = PART1_SECONDS;

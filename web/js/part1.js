@@ -35,6 +35,7 @@
  */
 
 import { findBlocks } from './rnc.js';
+import { TICK_HZ } from './ports/image.js';
 
 export const W = 320;
 export const H = 200;
@@ -51,7 +52,9 @@ export const TABLE_A_OFFSET = 0x5f0; // cs:0x4f0, indexes ramp A
 export const TABLE_B_OFFSET = 0x8f8; // cs:0x7f8, indexes ramp B
 export const TABLE_LENGTH = 0xc0; // 64 colours x 3 channels
 
-export const TICKS_PER_SECOND = 69; // measured interrupt rate
+// The handler (0x120) waits for the start of the vertical retrace and only then arms its one shot timer,
+// 0.48 of a frame long: one interrupt per retrace, and the part keeps mode 13h's timing (docs/RUNTIME.md).
+export const TICKS_PER_SECOND = TICK_HZ;
 export const COUNTS_PER_TICK = 2; // the ISR adds 2 to the counter
 export const END_COUNTER = 0x1500; // 0xde0e: the part stops here
 export const PART1_SECONDS = END_COUNTER / (TICKS_PER_SECOND * COUNTS_PER_TICK);
@@ -60,8 +63,8 @@ export const PALETTE_LAG = 4; // measured: the DAC trails the scroll by two tick
 
 /**
  * The part's counter after `seconds` of playing, clamped to its end.  The demo
- * runs one timer interrupt every 1/69 s and adds 2 to the counter in each, so
- * 5376 counts is the whole of part 1 -- about 39 s.
+ * runs one timer interrupt per vertical retrace (70.086 a second) and adds 2 to the
+ * counter in each, so 5376 counts is the whole of part 1 -- 38.4 s.
  */
 export function counterAt(seconds) {
   const ticks = Math.floor(Math.max(0, seconds) * TICKS_PER_SECOND);

@@ -3,9 +3,8 @@
  *
  * There is no emulator in this path: `part1.js` writes the 320x200 image for a
  * counter directly, and this class only clocks it.  The original's timing is
- * the part's own timer interrupt, measured at 69 Hz, with the counter advanced
- * by 2 per interrupt (docs/RUNTIME.md), so a counter of `2 * floor(69 * t)`
- * reproduces the speed the reference screenshots were taken at.
+ * the part's own timer interrupt, one per vertical retrace (70.086 Hz), with the
+ * counter advanced by 2 per interrupt (docs/RUNTIME.md).
  *
  *   python3 -m http.server 8000        # from the repository root
  *   open http://localhost:8000/web/?vm=1
