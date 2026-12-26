@@ -281,10 +281,12 @@ export class Rasteriser {
     ebp = rol16(ebp);
     edx = rol16(edx);
     let ebx = clipped ? this.w(V.rowBase) : 0; // the row's first address (clipped loop only)
-    for (;;) {
-      const keepEbp = ebp, keepEdx = edx;
-      let ecx = this.d(V.accT);
-      let edxx = this.d(V.accU);
+    // nothing below changes these; the accumulators go back to `cs` after the last row
+    const gradT = this.d(V.gradT), gradU = this.d(V.gradU), rowT = this.d(V.rowT), rowU = this.d(V.rowU);
+    const wrap = (1 << tS) - 1, tS2 = 32 - tS;
+    let accT = this.d(V.accT), accU = this.d(V.accU);
+    for (let left = count; ; left--) {
+      let ecx = accT, edxx = accU;
       let di = ebp & 0xffff;
       let n; // pixels to draw
       if (!clipped) {
@@ -295,8 +297,8 @@ export class Rasteriser {
         const e = (di - ebx) | 0; // sub edi,ebx (32 bit)
         let skip = false;
         if (e < 0) { // borrow: the left edge is before this row's start; step the attributes to column 0
-          ecx = (ecx - Math.imul(e, this.d(V.gradT))) | 0;
-          edxx = (edxx - Math.imul(e, this.d(V.gradU))) | 0;
+          ecx = (ecx - Math.imul(e, gradT)) | 0;
+          edxx = (edxx - Math.imul(e, gradU)) | 0;
           di = ebx;
         } else {
           di = u16(e + ebx); // add di,bx
@@ -312,29 +314,29 @@ export class Rasteriser {
         }
       }
       for (let k = 0; k < n; k++) {
-        const bx1 = ((((ecx >>> 8) & 0xff) << tS) | ((ecx >>> (32 - tS)) & ((1 << tS) - 1))) & 0x7f7f; // mov bl,ch / shld ebx,ecx,tS / and bx,0x7f7f (with tS = 10 the low 6 bits of ch land in bits 10..15)
+        const bx1 = ((((ecx >>> 8) & 0xff) << tS) | ((ecx >>> tS2) & wrap)) & 0x7f7f; // mov bl,ch / shld ebx,ecx,tS / and bx,0x7f7f (with tS = 10 the low 6 bits of ch land in bits 10..15)
         di = (di + 1) & 0xffff;
         const a = fs[bx1];
         const bx3 = (((edxx >>> 8) & 0xff) << 8) | ((edxx >>> 24) & 0xff); // shld ebx,edx,8 / mov bh,dh
         const si = rows[a];
-        ecx = (ecx + this.d(V.gradT)) | 0;
+        ecx = (ecx + gradT) | 0;
         const px = ds[(bx3 + si) & 0xffff];
-        edxx = (edxx + this.d(V.gradU)) | 0;
+        edxx = (edxx + gradU) | 0;
         fb[(di - 1) & 0xffff] = px;
       }
       // the next row
-      ebp = keepEbp; edx = keepEdx;
-      this.addD(V.accU, this.d(V.rowU));
-      this.addD(V.accT, this.d(V.rowT));
-      let sum = (ebp >>> 0) + ((clipped ? this.d(V.patchL2) : this.d(V.patchL)) >>> 0); // add ebp,imm
+      accU = (accU + rowU) | 0;
+      accT = (accT + rowT) | 0;
+      let sum = (ebp >>> 0) + (esi >>> 0); // add ebp,imm
       let carry = sum > 0xffffffff ? 1 : 0; ebp = sum | 0;
-      sum = (edx >>> 0) + ((clipped ? this.d(V.patchR2) : this.d(V.patchR)) >>> 0) + carry; // adc edx,imm
+      sum = (edx >>> 0) + (edi >>> 0) + carry; // adc edx,imm
       carry = sum > 0xffffffff ? 1 : 0; edx = sum | 0;
       ebp = ((ebp >>> 0) + carry) | 0; // adc ebp,0
       if (clipped) ebx = u16(ebx + 0x140);
-      this.setW(V.rows, this.w(V.rows) - 1);
-      if (this.w(V.rows) === 0) break;
+      if (left === 1) break;
     }
+    this.setW(V.rows, 0);
+    this.setD(V.accU, accU); this.setD(V.accT, accT);
     ebp = rol16(ebp); edx = rol16(edx);
     [ebp, edx] = xchg16(ebp, edx);
     this.setD(V.edgeL, ebp); this.setD(V.edgeR, edx);
@@ -469,9 +471,10 @@ export class Rasteriser {
     let ebp = this.d(V.edgeL), edx = this.d(V.edgeR);
     [ebp, edx] = xchg16(ebp, edx);
     ebp = rol16(ebp); edx = rol16(edx);
-    const grad = this.d(V.texGrad);
+    const grad = this.d(V.texGrad), texRow = this.d(V.texRow);
+    let acc = ecx;
     let dx = this.w(V.rowBase); // the clipped loop's row start
-    for (;;) {
+    for (let left = count; ; left--) {
       if (!clipped) {
         let n = u16(edx - ebp);
         let di = ebp & 0xffff;
@@ -511,16 +514,17 @@ export class Rasteriser {
           }
         }
       }
-      this.addD(V.texAcc, this.d(V.texRow));
-      let sum = (ebp >>> 0) + (this.d(pl) >>> 0);
+      acc = (acc + texRow) | 0;
+      let sum = (ebp >>> 0) + (esi >>> 0);
       let carry = sum > 0xffffffff ? 1 : 0; ebp = sum | 0;
-      sum = (edx >>> 0) + (this.d(pr) >>> 0) + carry;
+      sum = (edx >>> 0) + (edi >>> 0) + carry;
       carry = sum > 0xffffffff ? 1 : 0; edx = sum | 0;
       ebp = ((ebp >>> 0) + carry) | 0;
-      this.setW(V.rows, this.w(V.rows) - 1);
-      ecx = this.d(V.texAcc);
-      if (this.w(V.rows) === 0) break;
+      ecx = acc;
+      if (left === 1) break;
     }
+    this.setW(V.rows, 0);
+    this.setD(V.texAcc, acc);
     ebp = rol16(ebp); edx = rol16(edx);
     [ebp, edx] = xchg16(ebp, edx);
     this.setD(V.edgeL, ebp); this.setD(V.edgeR, edx);

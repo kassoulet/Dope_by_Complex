@@ -9,7 +9,7 @@ shape "is" (a cat, an octopus) are my reading of the render, not something the d
 
 | part | length | labels on screen | the 3D object | the trick |
 |------|-------:|------------------|---------------|-----------|
-| 1 | 39 s | the COMPLEX logo | none | a window onto a 1344 line picture, palette from two ramps |
+| 1 | 38 s | the COMPLEX logo | none | a window onto a 1344 line picture, palette from two ramps |
 | 2 | 117 s | "phong BLUR motion", credits | a slab with a hole (250 vertices), a double ring like a letter C (432) | the screen fed back into itself, 81 % old picture |
 | 3 | 52 s | "7800 PHONG polys" | a lumpy sphere (514) | phong by two table lookups per pixel |
 | 4 | 106 s | "FIRE clouds", "FRACTAL scape" | none | fire by warping a buffer into itself, a voxel landscape, two pictures in one byte |
@@ -34,7 +34,8 @@ pictures (32 rows of 320 bytes each) in the data, loaded one after the other int
 are drawn on the band, and then every pixel of the screen is replaced by a table lookup of
 (its previous value, the band's value): the screen is 81 % what it was and 19 % what is new.  That
 is the blur of the title; objects leave a trail and the text melts in.  The lighting itself is a 128 x 128
-ramp whose slope the script changes 118 times, so the sheen slides over the surfaces.  The second object (the C) is filled with the plain texture fill, the first only with the lookup fill; the palette
+ramp whose slope the script changes 118 times, so the sheen slides over the surfaces (and, in the second half, the trails
+get shorter and longer).  The second object (the C) is filled with the plain texture fill, the first only with the lookup fill; the palette
 fades in from black over 64 ticks and the part ends on a white screen.  `PORT2.md`.
 
 ### Part 3: 7800 PHONG polys

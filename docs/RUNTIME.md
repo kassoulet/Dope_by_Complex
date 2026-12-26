@@ -108,11 +108,21 @@ the saved vector when the interrupt came from the BIOS tick.
 The divisor in `cs:0x4` is calibrated, not assumed: `0x1d6` programs the PIT
 for one shot, waits for a retrace, latches the counter (`out 0x43,0`), negates
 it, then `imul eax,0x3de / shr eax,11` (i.e. ×990/2048) before storing it.
-Measured, that gives **69 interrupts per second**, and since the counter is
-advanced by 2 each time, reference screenshots taken 2 s apart differ by 276
-counts (`222, 498, 774, ...`), which is what `tools/refcapture.py` records.
+The handler waits for the start of the vertical retrace (`0x136..0x13c`) *before*
+it arms this one shot, which is 0.48 of a frame long, so there is exactly **one
+interrupt per retrace**.  The part keeps mode 13h's timing (it changes the CRTC's
+offset, start and line compare, and rewrites the misc output with the same
+25.175 MHz clock), so that is **70.086 per second**.
+
+This section used to say 69, measured: reference screenshots "2 s apart" differ
+by 276 counts, i.e. 138 ticks.  That is an artefact of `tools/refcapture.py`:
+it stops the emulator while it grabs the screen and then sleeps
+`interval - 0.05` s, so the demo runs 1.95 to 1.97 s between two grabs, and
+138 / 70.086 = 1.969 s.  The unfrozen runs agree with 70: `tools/blocksnap.py`
+saw part 1 hold the timer for 38.10 s and 37.48 s (polled 4 times a second or so); 2688 ticks are
+38.35 s at 70.086 and 38.96 s at 69.
 Part 1 ends when the counter passes `0x1500`, i.e. after 2688 interrupts
-(≈39 s); the counter minus `0x1f4` is also the scroll source, so the picture
+(38.35 s); the counter minus `0x1f4` is also the scroll source, so the picture
 scrolls with the timer, not with a frame counter.
 
 ## Ground truth
@@ -286,12 +296,12 @@ that question is still open.  Everything else about those frames matches.
 `tests/test_part1.mjs` pins the transcode: the strip placement, the scroll
 units, the ramp builder, the palette at counter 774 (the values the original's
 own DAC held), a frame digest per reference counter, the clock
-(`counterAt`, 5376 counts in 38.96 s) and that an RGBA write matches the index
+(`counterAt`, 5376 counts in 38.35 s) and that an RGBA write matches the index
 frame through the 6 bit DAC.
 
 ## Part 2: the structure, and the palette mistake this section used to make
 
-Part 1 ends 39 s after the demo starts, i.e. about 55 s after launching
+Part 1 ends 38 s after the demo starts, i.e. about 55 s after launching
 DOSBox-X (the loader spends ~16 s setting up the GUS before the counter starts
 running).  A capture from that point on is in `build/ref_p2`:
 
@@ -633,7 +643,7 @@ that is what the page uses (`tools/vm/partvm.js`, data in `web/data/parts.json`)
 * **Clock.** Every part runs off its INT 8 at the monitor's rate.  Run to their
   exit with one interrupt per 100,000 instructions they last 8200, 3665, 7443,
   4557, 4063 and 2494 interrupts (blocks 2..7), +2688 for part 1: 33,110 ticks,
-  7:53 at 70.086 Hz.  DOSBox-X's wall clock durations agree to a few percent
+  7:52 at 70.086 Hz.  DOSBox-X's wall clock durations agree to a few percent
   (3665 ticks = 52.3 s measured, 53.7 s second run).  The ISR's retrace waits
   are made to end at once (`vga.fastRetrace`) so interrupts are cheap.
 * **Not deterministic.** Two DOSBox runs froze at the same counter (127) with
@@ -698,8 +708,37 @@ the block before it and is run by `cpu.step()`.  Design points:
 
 ### What the page does
 
-`web/js/main.js` plays part 1 (transcoded) until its 38.96 s are up, then
+`web/js/main.js` plays part 1 (transcoded) until its 38.35 s are up, then
 `emuparts.js` sends the page's clock to `emuworker.js`, which keeps one part's
 interrupts due-on-time and runs the interpreter in between (see the README).
 `?t=N` pins the picture at N seconds, and `window.__dope` is what
 `tests/test_browser.mjs` drives.
+
+## Session 2026-12-26: one picture per tick, everywhere
+
+Question: does the page draw what the original draws on a machine that keeps up, 70.086 pictures a second?
+
+* **How often the original draws.**  Parts 2, 3, 5, 6 and 7 wait for the timer before each compose: one picture per
+  tick at most.  Part 4 never waits; what changes with each tick is listed in `PORT4.md`.  Part 1 is moved by the
+  interrupt itself.
+* **Order in a pass.**  Objects first, then the wait for the tick, then label, palette and copy: the objects are one tick
+  older than the label.  The ports drew both from the same tick.  `advanceTo` now makes the original's
+  pass, and `tests/test_rate.mjs original` compares it with the original's code at one tick per picture.
+* **Part 2** took a feedback step per *delivered* picture.  Now one per tick.  First attempt at jumps: warm up from an unknown
+  screen between a lower and an upper bound.  It needs up to 2,900 ticks and, after `clearshade`, proves nothing (the
+  lookup is not monotonic across the two halves of the table).  What works: the demo has only one real run, so
+  starts from an empty screen were compared with it, every 35 ticks, and the good ones are listed (`STARTS`).
+  After tick 6230 no start converges before the end of the part, except through a kept screen.
+* **Part 6** was thought to depend on earlier pictures (the lights strip).  It does not: only the strip's low six bits
+  survive a repaint and they never change.  Jumps with one picture and with two give the same bytes.
+* **Part 4's terrain** keeps an occlusion buffer between pictures, but the nearest row leaves 199 in every column, so
+  terrain pictures nobody sees can be skipped; the fire cannot.
+* **Ends of parts 6 and 7.**  After a jump into the final fade or the final strip the last 3D picture under it was missing.
+* **The worker** waited more than 15 ms between pictures (60 to 66/s at best).  It now makes one per tick, two ticks ahead, and the
+  page shows each when its tick comes.  With that alone Firefox still showed 53 to 55 new pictures/s on a 60 Hz screen: its
+  `audio.currentTime` moves in steps.  Drawing by the computer's clock, pulled towards the song's, gives 60.
+* **Part lengths: open.**  The lengths in `parts.json` were measured in the interpreter at 100,000 instructions per tick, a slow
+  machine.  At one picture per tick every script step lasts exactly its ticks: 7296 for part 2 instead of 8200 (12.9 s
+  less), 3605, 7430, 4544, 4027 and 2450 for the others (0.2 to 0.9 s less each).  The two unfrozen DOSBox-X runs held part 2's
+  timer for 105.95 s and 108.20 s; 7296 ticks are 104.1 s, 8200 are 117.0 s.  Changing it moves all later parts against the music, and the
+  loader's pauses between parts (0.2 to 1.7 s in those runs) are not modelled either, so the lengths were left alone.

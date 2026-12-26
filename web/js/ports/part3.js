@@ -68,6 +68,7 @@ export class Part3 {
     for (const [segment, at, n, to] of cfg.dac) this.dac.set(image.subarray(seg(segment) + at, seg(segment) + at + n), to);
     this.step = -1;
     this.done = false;
+    this.drawn = -1; // the tick of the last picture composed
     this.nextStep();
   }
 
@@ -193,15 +194,40 @@ export class Part3 {
     this.setD(this.A.frames, 0);
   }
 
-  /** The picture for the current tick (what the player asks for). */
-  render() { this.draw3d(); this.compose(); }
-
-  frame() { this.draw3d(); const v = this.compose(); this.scriptCheck(); return v; }
-
-  /** Run the part's clock up to `tick`, drawing nothing (the player calls frame() for pictures). */
-  advanceTo(tick) {
-    while (this.total < tick && !this.done) { this.tick(); this.scriptCheck(); }
+  /** How many passes the main loop makes at one per tick: every step ends at the first pass with its ticks up. */
+  get loopTicks() {
+    return this._loopTicks ??= this.cfg.script.reduce((n, st, i) => n + Math.max(1, st.ticks + this.slackFor(i)), 0);
   }
+
+  /**
+   * One pass of the original's main loop on a machine that keeps up, which makes one per timer tick:
+   * the 3D half is drawn, then the loop waits for the interrupt (0x2c1c), so the label and the palette
+   * are one tick newer than the objects; then the script looks at the clock.  With `draw` false the
+   * same tick goes by without its picture.
+   */
+  pass(draw) {
+    if (draw) this.draw3d();
+    this.tick();
+    if (draw) { this.compose(); this.drawn = this.total; }
+    this.scriptCheck();
+  }
+
+  /** Must the next pass be drawn, when the picture wanted is that of pass `last`?  (The first one also cleans the frame buffer.) */
+  mustDraw(last) { return this.total === 0 || this.total >= last - 1; }
+
+  /**
+   * Run the part up to `tick`: afterwards `vram` and `dac` are what the card shows then, whatever the
+   * calls before were.  Stops early once `deadline` (performance.now()) has passed.
+   */
+  advanceTo(tick, deadline = Infinity) {
+    while (this.total < tick && !this.done) {
+      if (this.ending) this.tick(); else this.pass(this.mustDraw(Math.min(tick, this.loopTicks)));
+      if (performance.now() > deadline) break;
+    }
+  }
+
+  /** Is `vram` the picture of the current tick? */
+  get fresh() { return this.total === 0 || this.ending || this.done || this.drawn === this.total; }
 }
 
 Part3.CFG = {

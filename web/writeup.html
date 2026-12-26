@@ -49,7 +49,7 @@
 0206  imul eax,eax,0x3de
 020D  shr eax,11            <span class="cm">; x 990/2048, about 0.483</span>
 0211  mov [cs:4],ax</code></pre>
-<p>The code measures how many PIT counts one vertical retrace period takes on <i>this</i> monitor (about 17,000 at 70 Hz), then scales it by 990/2048 with a multiply and a shift: no division, and a power-of-two divisor. That number becomes the one-shot reload (mode <code>0x30</code>) that the handler in snippet 2 re-arms after waiting for retrace. My reading: the interrupt fires a little under half a frame after retrace begins, so the scroll registers are written at a fixed point in the frame regardless of monitor refresh rate. That's inference from the constants; the measured rate on the running demo is 69 interrupts/s.</p>
+<p>The code measures how many PIT counts one vertical retrace period takes on <i>this</i> monitor (about 17,000 at 70 Hz), then scales it by 990/2048 with a multiply and a shift: no division, and a power-of-two divisor. That number becomes the one-shot reload (mode <code>0x30</code>) that the handler in snippet 2 re-arms after waiting for retrace. My reading: the interrupt fires a little under half a frame after retrace begins, so the scroll registers are written at a fixed point in the frame regardless of monitor refresh rate. That's inference from the constants; that there is one interrupt per retrace, 70.086 a second in this mode, follows from the wait.</p>
 
 <h2>4. A 64-entry gradient from a fixed-point accumulator that saturates by skipping</h2>
 <pre><code>0C00  test dx,dx

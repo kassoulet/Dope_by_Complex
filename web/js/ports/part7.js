@@ -92,8 +92,6 @@ export class Part7 extends Part3 {
     this.vram.set(this.strip.subarray(0, 0x5000), 0x3e80);
     this.setD(this.A.tickFlag, 0);
   }
-
-  render() { if (!this.ending) super.render(); }
 }
 
 Part7.CFG = {

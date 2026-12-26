@@ -81,7 +81,11 @@ jnz ...</code></pre>
 <h2 id="what-the-port-had-to-find-out">What the port had to find out</h2>
 <ul><li>The label's palette is not in the part's segment: it lives in the <i>label's</i> segment at <code>0x2da</code> (found by the whole-part check on the first frame).</li><li>The back buffer starts as a copy of the <b>card</b> (<code>rep movsd</code> from <code>0xa000</code>): the part's first image is the previous part's last, which is why the fire appears over the starfield.  (The emulator had to learn to read the card back before block 5 would work, for the same reason.)</li><li><code>ycol</code> starts at 100, not 0 (the first terrain frame of the lock step).</li><li>The first 16 colours of the mix (<code>P1</code>) are read back from the DAC at start (<code>insb</code> on port 0x3c9): the previous part's colours.</li><li>A timer tick is <code>isrTicks++</code> then the hook; the palette mix happens on odd ticks only.</li></ul>
 <h2 id="numbers">Numbers</h2>
-<ul><li>3 KB of code became about 430 lines, including comments.</li><li>160 routine checks + 3,700 lock-step frames, all identical.</li><li>The port runs part 4 at 33 pictures/s in headless Chrome on a software renderer during the fire, 9 during the terrain; the original needed a Pentium for the terrain.</li></ul>
+<ul><li>3 KB of code became about 430 lines, including comments.</li><li>160 routine checks + 3,700 lock-step frames, all identical.</li><li>One picture per tick on the page (70.086/s): 0.4 ms each in node.  The original needed a Pentium for the terrain.</li></ul>
+<h2 id="what-moves-on-which-tick">What moves on which tick</h2>
+<p>The main loop never waits: it draws, checks the counter, draws again.  The timer hook (0x1b20) sets the pace:</p>
+<ul><li><b>every tick</b>: the terrain's scroll (+2), the label's slide, the cross fade's position;</li><li><b>every second tick</b> (odd ones): the fire's drift and angle, and the palette upload.</li></ul>
+<p>The fire takes a step only when its shift has changed (0x1bab compares it with the last one), so it runs at half the tick rate however many pictures are drawn.  The page used to draw every second tick only, which lost half the terrain's and the labels' steps.  It also looked at the script after drawing; a loop that keeps up draws again after it, so the last picture of a tick already belongs to the new stage (<code>tests/test_rate.mjs original 4</code>).</p>
 <p><a href="index.html">&larr; back to the player</a></p>
 </main>
 </body>

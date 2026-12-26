@@ -378,6 +378,7 @@ export class Part4 {
     this.stage = 0;
     this.done = false;
     this.ticks = 0;
+    this.drawn = -1; // the tick of the last picture drawn
     // --- buffers
     this.fire = new Uint8Array(32000); // 0x66cd
     this.back = new Uint8Array(64000); // 0x4f1e
@@ -395,6 +396,7 @@ export class Part4 {
     this.dac = new Uint8Array(768);
     this.dac.set(this.labelPal, 0xf0 * 3);
     if (pal) this.dac.set(pal.subarray(0, 0xf0 * 3), 0);
+    if (screen) this.vram.set(screen); // the card still shows the previous part
   }
 
   /** 0x1b20 behind the interrupt handler: everything that moves with time. */
@@ -437,6 +439,11 @@ export class Part4 {
       clearBack(this.back);
       terrain(this.back, this.scroll, this.camX, this.heights, this.colours, this.ycol, this.ccol);
     }
+    this.stepFire();
+  }
+
+  /** 0x1bab: the fire moves on when its shift has changed. */
+  stepFire() {
     const shift = shiftFor(this.sine, this.angle, this.drift);
     if (shift !== this.lastShift) {
       this.lastShift = shift;
@@ -451,17 +458,30 @@ export class Part4 {
   }
 
   /**
-   * Run the part up to timer tick `tick`, with a frame every second tick (what
-   * a machine fast enough to keep up would do: the original draws as fast as it
-   * can, so the fire's smoothness is the machine's, not the demo's).  Nothing is
-   * drawn; call render() for the picture.
+   * Run the part up to timer tick `tick`, one pass of the main loop per tick.  The original's loop
+   * (0x1e19..0x1f7f) never waits: it draws, looks at the clock, draws again.  On a machine that keeps
+   * up the last picture drawn in a tick is therefore drawn after the script has seen that tick.  The
+   * terrain and the label move on every tick; the fire takes a step only when its shift has changed
+   * (0x1bab), which the interrupt does on every second one, so more pictures do not make it faster.
+   * Only the last pass is drawn in full: the terrain is a function of the scroll position alone,
+   * because the nearest row always leaves 199 in every column of the occlusion buffer.
+   * Stops early once `deadline` (performance.now()) has passed.
    */
-  advanceTo(tick) {
+  advanceTo(tick, deadline = Infinity) {
     while (this.ticks < tick && !this.done) {
       this.tick();
-      if ((this.ticks & 1) === 0) { this.update(); this.script(); }
+      this.script();
+      const late = performance.now() > deadline;
+      if (!this.done) {
+        if (this.ticks === tick || late) { this.draw(); this.drawn = this.ticks; }
+        else { if (this.stage >= 3 && this.stage <= 5) this.ycol.fill(199, 1); this.stepFire(); }
+      }
+      if (late) break;
     }
   }
+
+  /** Is `vram` the picture of the current tick? */
+  get fresh() { return this.ticks === 0 || this.done || this.drawn === this.ticks; }
 
   /** The main loop's comparisons, 0x1e19..0x1f81, run after every frame. */
   script() {

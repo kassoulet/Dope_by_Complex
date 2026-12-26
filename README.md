@@ -4,7 +4,7 @@ A browser version of the 1995 DOS demo *DOPE* by Complex (jmagic, jugi, reward),
 made by taking `DOPE.EXE` apart.  Everything runs from the demo's own files:
 `DOPE.EXE` (RNC packed) and `DOPE.MOD`.
 
-* **part 1** (the first ~39 s) is *transcoded*: its picture and palette tables
+* **part 1** (the first 38 s) is *transcoded*: its picture and palette tables
   are read out of the unpacked block and the frames are written directly,
   pixel-exact against DOSBox-X on 11 of 15 captured frames;
 * **parts 2 to 7** are JavaScript **ports** (`web/js/ports/`): the effects rewritten
@@ -38,7 +38,7 @@ Click the canvas to start.  Space pauses, left/right seek 5 s, `j`/`l` 10 s, Hom
 
 | url | what |
 |-----|------|
-| `/web/` | the whole demo, 7:53, then it loops |
+| `/web/` | the whole demo, 7:52, then it loops |
 | `/web/?vm=1` | part 1 on its own |
 | `/web/?autostart=1` | start without a click (used by the headless checks) |
 | `/web/?t=200` | pin the picture at 200 s (one frame, no audio) |
@@ -55,8 +55,9 @@ Click the canvas to start.  Space pauses, left/right seek 5 s, `j`/`l` 10 s, Hom
   (`tools/blocksnap.py`, `tools/relocdiff.py`).  A port reads the demo's own tables, pictures
   and scripts out of that image.
 * A part's clock is its own INT 8 at 70 Hz; the page drives each port from the audio clock
-  (`TICK_HZ = 70.086`).  Playing and seeking are the same thing: `advanceTo(tick)` moves the port's
-  clock, `render()` draws.  The ports run in a Web Worker (`web/js/emuworker.js`).
+  (`TICK_HZ = 70.086`).  Playing and seeking are the same thing: `advanceTo(tick)` leaves the port with the
+  picture of that tick.  The ports run in a Web Worker (`web/js/emuworker.js`), which makes **one picture
+  per tick, 70.086 a second**, two ticks ahead; the page shows each when its tick comes.  This is the only rate.
 * A part that continues on the previous screen (4, 5, 6) starts from the previous port's end state,
   which the worker computes by running that port to its end (`endScreen`).
 * The parts' measured lengths include a frame's time per script step; each port is given the
@@ -79,6 +80,45 @@ the VGA card (`tools/vm/`: `x86.js`, `vga.js`, `machine.js`, a dynamic recompile
 * It is **not** pixel-compared against DOSBox: the original is not deterministic in the counter
   (the credit band up at counter 127 differed between two DOSBox runs).
 
+## Picture rate: what is exact, what is not
+
+The original's rate is **70.086 pictures a second** (mode 13h, one timer interrupt per vertical retrace), and that is
+the only rate here.  On a machine that keeps up, parts 2, 3, 5, 6 and 7 make exactly one picture per tick (their
+main loop waits for it); part 4 draws all the time, and what counts is the last picture of each tick.
+
+Exact, measured 2026-12-26 with the code path the page uses (`advanceTo`), without the page's part lengths:
+
+| part | pictures identical to the original's code at one per tick (64000 pixels + 768 DAC values) | jumps, skipped and repeated pictures identical to playing | ms per picture in node, mean / 99 % |
+|---|---|---|---|
+| 2 | 7296 of 7296 | 1914 of 1914 | 1.4 / 2.9 |
+| 3 | 3605 of 3605 | 893 of 893 | 1.2 / 3.2 |
+| 4 | 7430 of 7430 | 1740 of 1740 | 0.4 / 1.1 |
+| 5 | 4480 of 4480 | 1091 of 1091 | 0.8 / 1.9 |
+| 6 | 3990 of 3990 | 981 of 981 | 1.4 / 2.6 |
+| 7 | 2100 of 2100 | 629 of 629 | 1.9 / 3.9 |
+
+`node tests/test_rate.mjs original`, `node tests/test_rate.mjs jumps`.  "The original's code" is the interpreter described
+above (The oracle), with the interrupt delivered where the main loop waits for it (part 4: between two draws).  The final fades of parts 5 and
+6 and the last strip of part 7 are checked by `test_port3_run.mjs`, not here.
+
+In Firefox (headless, muted, `node tests/test_firefox.mjs`, machine load 4): 59.8 to 60.1 new pictures/s on a 60 Hz screen in parts
+2, 3, 4 (terrain), 6 and 7, out of 70 made by the worker; with `--hz 144` 69.6 to 70.6, so a faster screen changes nothing.  Fewer where
+the original itself repeats a picture: part 1 scrolls one pixel every second tick, part 4's fire steps on every second tick, and part 5
+moves slowly at the place measured.  40 of 40 checks, among them the canvas after 22 jumps and pauses,
+byte for byte the node picture of the tick shown.
+
+Not exact, or a choice:
+
+* **No motion is held back**: nothing in the original gets faster with the picture rate alone, except part 2's glow, and that takes one
+  step per tick in the original too when it keeps up.  On a slower machine its trails lasted longer.
+* **The parts' lengths** come from a slow (interpreted) machine, so script steps last longer here than their tick counts:
+  part 2 is 904 ticks (12.9 s) longer than its script, the others 13 to 60 ticks.  Two DOSBox-X runs held part 2 for 105.95 s and 108.20 s; the page
+  plays 117.0 s, the script alone would be 104.1 s.  So part 3 and all that follows start late against the music, by about 10 s at
+  part 3.  Not changed: it would move the whole demo, and the loader's pauses between parts are not modelled either.
+* **A jump into part 2** just after the page has loaded replays up to 1,970 ticks: 8.2 and 8.9 s for the worst place (its end) in two Firefox runs
+  at load 5.5.  After 18 s of part 1 (the shortest wait tried) the worker has a screen for every 70 ticks (7.5 MB) and the same jump took 0.3 to 0.5 s.
+* A real card shows a picture while the program is still writing the next one (tearing); the page shows whole pictures.
+* Nobody has listened to the audio in these tests, and no Chrome was run (`test_browser.mjs`, `test_page_ports.mjs` and `perf.mjs` need it).
 ## Layout
 
 ```
@@ -91,7 +131,7 @@ web/vendor/           libopenmpt compiled to WebAssembly (chiptune3's build) and
 web/js/rnc.js         RNC ProPack decompressor -- reads the blocks out of DOPE.EXE
 web/js/part1.js       part 1 transcoded: picture + scroll + palette, written as pixels
 web/js/emuparts.js    the timeline of parts 2..7 and the canvas painting
-web/js/emuworker.js   the worker that runs a port at the page clock's pace and sends 8 bit RGBA pictures (buffers recycled)
+web/js/emuworker.js   the worker that runs a port at the page clock's pace, one 8 bit RGBA picture per tick (buffers recycled)
 web/js/ports/         the ports: image.js (loader), index.js, engine3d.js, raster3.js, part2..7.js
 web/data/             parts.json (relocation, lengths)
 tools/vm/             the oracle: x86 interpreter, recompiler, VGA/DAC model, machine, partvm.js
@@ -116,6 +156,9 @@ node tests/test_port4.mjs [--quick]   # part 4's port, every routine against the
 node tests/test_port4_run.mjs    # part 4's port in lock step with the original, whole part (4 min)
 node tests/test_engine3.mjs [--quick]  # the 3D engine's routines against block 3
 node tests/test_port3_run.mjs [--block 2|3|5|6|7] [--poly]   # a 3D part's port in lock step, whole part (--poly: polygon by polygon)
+node tests/test_rate.mjs original [block...]   # one picture per tick, the page's code path against the original (block 2: 20 min)
+node tests/test_rate.mjs jumps [block...]      # jumps, skipped and repeated pictures = playing; ms per picture
+node tests/test_firefox.mjs [--url URL]        # the real page in muted headless Firefox: pictures/s, pause, jumps byte for byte
 node tests/test_browser.mjs      # the real page in headless Chrome: audio, pause, seek, loop
 node tests/test_page_ports.mjs   # the real page shows the ports' pictures (parts 3, 5, 7 byte for byte)
 node tools/perf.mjs [seconds]    # where the page stutters: frame intervals, worker times, heap, per part
@@ -135,7 +178,7 @@ python3 tools/blocksnap.py --seconds 470 --out build/snap      # every part at i
 
 ## Part 1: transcoded
 
-The first ~39 s are **part 1 as the original left it**.  It is not emulated or
+The first 38 s are **part 1 as the original left it**.  It is not emulated or
 reconstructed, it is **transcoded**:
 
 * `web/js/rnc.js` decompresses the demo's own block 1 out of `DOPE.EXE` (the
@@ -176,9 +219,10 @@ Measured facts the port is built on (details in `docs/RUNTIME.md`):
   memory placement too;
 * the part's own `int 8` handler increments `cs:0x1e`, advances the shared
   counter `cs:0x16a` by 2, reloads the PIT from a divisor it calibrates against
-  the retrace, reprograms the CRTC start and rewrites 0xc0 DAC entries —
-  measured at 69 interrupts per second (reference frames 2 s apart differ by
-  276 counts), so part 1 lasts 5376 counts, about 39 s;
+  the retrace, reprograms the CRTC start and rewrites 0xc0 DAC entries.  It waits
+  for the retrace before it arms the timer again, so it runs once per retrace,
+  70.086 times a second, and part 1's 5376 counts last 38.35 s.  (An earlier "69,
+  measured" was an artefact of the capture tool: `docs/RUNTIME.md`, Timing);
 * the scroll routine `0xc8b` writes `counter >> 4` to the CRTC start and
   `0xca3` writes `((counter >> 2) & 3) * 2` to the panning register; `0xc24`
   rebuilds the 0xc0 DAC entries from two 64 entry ramps that `0xc00` fills from

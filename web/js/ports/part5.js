@@ -121,8 +121,6 @@ export class Part5 extends Part3 {
       this.done = true;
     }
   }
-
-  render() { if (!this.ending) super.render(); }
 }
 
 Part5.CFG = {

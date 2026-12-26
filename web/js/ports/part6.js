@@ -89,7 +89,9 @@ export class Part6 extends Part3 {
     }
   }
 
-  /** 0x2f05..0x2f66 -- fade the lookup strip and add the pattern for the camera's angle */
+  /** 0x2f05..0x2f66 -- fade the lookup strip and add the pattern for the camera's angle.
+   * What is left of the old strip is its low six bits, and those never change ((old - 0x10 + 0x50) & 0x3f),
+   * so a picture does not depend on how many were drawn before it, once there has been one. */
   animate() {
     const A = this.A, img = this.image;
     let ax = u16(-this.w(A.camAngle + 2));
@@ -133,8 +135,6 @@ export class Part6 extends Part3 {
     this.fadeOut -= 7;
     if (this.fadeOut < 0) { this.dac.fill(0); this.done = true; }
   }
-
-  render() { if (!this.ending) super.render(); }
 }
 
 Part6.CFG = {

@@ -24,30 +24,29 @@ const PORTS = {
 export const hasPort = (block) => block in PORTS;
 
 export class PortRunner {
-  constructor(block, spec, screen) {
+  constructor(block, spec, screen, saved = null) {
     const image = loadImage(block, spec.reloc);
-    this.port = new PORTS[spec.block](image, { screen: screen && screen.pixels, pal: screen && screen.pal, ticks: spec.ticks });
+    this.port = new PORTS[spec.block](image, { screen: screen && screen.pixels, pal: screen && screen.pal, ticks: spec.ticks, saved });
     this.spec = spec;
     this.exited = false;
   }
 
   get tick() { return this.port.total ?? this.port.ticks; }
 
-  /** Move the part to timer tick `tick`. */
-  advanceTo(tick) {
-    this.port.advanceTo(tick);
+  /** Move the part to timer tick `tick`, or as far as it gets before `deadline` (performance.now()). */
+  advanceTo(tick, deadline) {
+    this.port.advanceTo(tick, deadline);
     if (this.port.done) this.exited = true;
   }
 
-  /** The picture and palette as the card would show them, without copying: valid until the next call. */
-  view() {
-    this.port.render();
-    return { pixels: this.port.vram, pal: this.port.dac };
-  }
+  /** Is the picture that of the current tick?  (Not while a jump is still being worked through.) */
+  get fresh() { return this.port.fresh; }
 
-  /** The picture and palette as the card would show them (copies). */
+  /** The picture and palette as the card shows them now, without copying: valid until the next advanceTo. */
+  view() { return { pixels: this.port.vram, pal: this.port.dac }; }
+
+  /** The picture and palette as the card shows them now (copies). */
   snapshot() {
-    this.port.render();
     return { pixels: this.port.vram.slice(), pal: this.port.dac.slice() };
   }
 }

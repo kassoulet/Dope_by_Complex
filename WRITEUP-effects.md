@@ -9,7 +9,7 @@ file offset in the unpacked block N (the code's own addresses are that minus 0x1
 
 | part | length | on screen | trick |
 |------|-------:|-----------|-------|
-| 1 | 39 s | the COMPLEX logo | a 320 pixel window onto a 1024 pixel picture, palette made from two ramps |
+| 1 | 38 s | the COMPLEX logo | a 320 pixel window onto a 1024 pixel picture, palette made from two ramps |
 | 2 | 117 s | credits, "phong BLUR motion" | polygons on a band buffer, the screen is a recursive blur of it |
 | 3 | 52 s | "7800 PHONG polys" | per pixel lookup of the interpolated normal |
 | 4 | 106 s | "FIRE clouds", "FRACTAL scape", checker floor | two layers in one byte, a palette that is a 16 x 16 mix table |
@@ -26,7 +26,7 @@ quarter sine, warp fields.
 * **VGA mode 13h, 320x200, 256 colours**, set with `int 10h` and then reprogrammed (part 1 and 2, 3, 6, 7 touch the sequencer; see `docs/RUNTIME.md`). Pixels are
   not square, so the page draws the 320x200 index image in a 4:3 box (README). The 3D projection already builds a 4:3-ish ratio in: x is `X*f/z / 8`, y is
   `3*Y*f/z / 32` (asm write-up, section 12).
-* **Every part is driven by its own INT 8 handler**, reprogrammed to about one interrupt per video frame (69 to 70 per second). The handler waits for the start of
+* **Every part is driven by its own INT 8 handler**, reprogrammed to about one interrupt per video frame (70.086 per second). The handler waits for the start of
   the vertical retrace, re-arms the PIT in one shot mode with a divisor calibrated against the monitor, calls the part's hook, and chains to the BIOS tick only when
   a 16 bit accumulator of PIT counts carries (asm write-up, sections 1 to 3).
 * **Parts are overlays.** The loader (block 0) unpacks one part at a time. A part is not self contained: part 1 reads data from the loader's area, parts 4, 5, 6 start
@@ -48,7 +48,7 @@ panPixels(counter)   { return ((counter >> 2) & 3) - 1; }         // attribute c
 frame: out[y*320 + x] = vram[ lineStart(counter) + 1344*y + x ]   // a plain window copy
 ```
 
-The ISR adds 2 to the counter per tick, so one scroll pixel is two ticks; the part lasts 5376 counts (2688 ticks, 39 s).
+The ISR adds 2 to the counter per tick, so one scroll pixel is two ticks; the part lasts 5376 counts (2688 ticks, 38.4 s).
 
 The colour change is the other half. 64 colours are rebuilt from two 64 entry ramps through two index tables stored in the block (`tblA` at block +0x5f0,
 `tblB` at +0x8f8):
@@ -68,7 +68,8 @@ a clamp). Cross fading two whole palettes costs 192 table lookups and touches no
 **Exact vs approximated.** This part is *transcoded*, not emulated: the picture strip and both tables are read from `DOPE.EXE` by `web/js/rnc.js`. Against
 15 frames captured from the original in DOSBox-X, 11 are byte identical and the other four differ by 8 pixels each (32 of 960,000), all in the last picture row.
 The README records that an earlier "the picture differs" conclusion was a units mistake in the port (four pixels per plane byte; the CRTC start counts plane
-bytes). The 2 tick palette lag (`PALETTE_LAG = 4` counts) and the 69 Hz tick rate are measured, not derived.
+bytes). The 2 tick palette lag (`PALETTE_LAG = 4` counts) is measured, not derived. The tick rate is derived: the interrupt waits for the retrace, so it is the mode's 70.086 Hz (an earlier
+69 was an artefact of the capture tool, `docs/RUNTIME.md`).
 
 ## 2. The shared 3D engine (parts 2, 3, 5, 6, 7)
 
@@ -158,9 +159,11 @@ for (let i = 0; i < 64000; i++) scr[i] = shade[(scr[i] << 8) | band[i]];
 
 The output is written back into the same buffer, so it is a feedback filter: each frame is 81 % the previous screen and 19 % the new band. Moving shapes leave soft
 trails and the text melts in. The table is 64 KB, built three times over (offsets `+0x80`, `-0x8000`, `-0x7f80`) so the high bit that every output carries is ignored by
-the next lookup. A script step (`clearshade`) zeroes the upper half of the table, cutting the feedback, and the next frames go dark.
+the next lookup. A script step (`clearshade`) zeroes the upper half of the table; the outputs lose their high bit and the lookups land in the lower half of the
+segment, where the gradient map below lives. The feedback goes on through it, `new = (slope*band + (256 - slope)*old) >> 8`: the slope is now the blur's strength.
 
-The lighting is a 128 x 128 ramp `(slope*x + (256 - slope)*y) >> 8` that the script re-slopes 118 times: the sheen slides over the surfaces. The second object (the C) is
+The lighting is a 128 x 128 ramp `(slope*x + (256 - slope)*y) >> 8` that the script re-slopes 118 times: the sheen slides over the surfaces, and the trails go from long to none and back.
+The loop waits for the timer before each compose, so on a machine that keeps up the blur takes one step per tick; the page composes every tick too, shown or not. The second object (the C) is
 drawn with the plain texture fill (17,000 of 44,000 polygons over the part), the first with the lookup fill.
 
 The palette: while `[0x193f] == 1` the timer rewrites all 256 DAC entries every tick from a fixed base palette through a 64 entry brightness ramp that reaches the
@@ -236,8 +239,7 @@ The script is eight comparisons of one counter in the main loop (`0x1e19..0x1f81
 
 **Exact vs approximated.** Exact in the same sense: 160 routine checks at 8 moments plus a lock step of 3,720 frames (`tests/test_port4.mjs`, `test_port4_run.mjs`).
 Two initial states are inherited, not computed: the back buffer starts as a copy of the card (the previous part's last picture) and the first 16 colours of `p1` are read
-back from the DAC; the page gets them by running the previous port to its end. The port runs at 33 pictures/s during the fire and 9 during the terrain in headless Chrome
-on a software renderer (`docs/PORT4.md`).
+back from the DAC; the page gets them by running the previous port to its end. The page draws one picture per tick (70.086/s). The fire itself takes a step on every second tick, as the interrupt changes its shift only then; the terrain and the labels move on every tick.
 
 ## 6. Part 5: ENV mapping, BUMP glow
 
@@ -309,9 +311,9 @@ Lock step: 1,053 frames plus the final strip and the 350 tick wait.
   instruction against Unicorn and found real bugs (`shld imm8`, rotate flags, `imul` overflow flags, string instruction pointers). The README says explicitly that the original
   is **not** pixel compared against DOSBox for these parts, because it is not deterministic in the counter (the credit band differed between two DOSBox runs).
 * **The lock step owns the timer**: the original's interrupt is held back and delivered k = 1, 2, 3, 2 ... ticks at a time between frames, so a frame is never interrupted.
-  A real machine's interrupt fires mid frame, so what a frame shows depends on the machine's speed; the port is allowed to choose its own frame rate.
+  A real machine's interrupt fires mid frame, so what a frame shows depends on the machine's speed; the page takes the case of a machine that keeps up: one picture per tick (`tests/test_rate.mjs`).
 * **Timing on the page is measured, not derived**: the page drives each port at `TICK_HZ = 70.086` from the audio clock; each script step ends on the first frame after its tick
-  count, so a part's length depends on how fast the machine drew; the lengths in `parts.json` come from DOSBox-X snapshots, and each port is given its part's length and spreads
+  count, so a part's length depends on how fast the machine drew; the lengths in `parts.json` come from the interpreter at 100,000 instructions per tick (a slow machine: part 2 is 904 ticks longer than its script), and each port is given its part's length and spreads
   the difference over its steps (`slackFor`). A step may therefore end a few ticks off the original's on a given run.
 * **Sound is approximated**: libopenmpt's rendering (8 tap sinc) stands in for the GUS replay routine; the pictures do not depend on it.
-* **Seeking** in parts 2 to 7 restarts the part's port and fast forwards it; the screens that parts 4, 5, 6 inherit are computed by running the previous port to its end.
+* **Seeking** in parts 2 to 7 restarts the part's port and fast forwards it, and gives the same picture as playing (`tests/test_rate.mjs jumps`); the screens that parts 4, 5, 6 inherit are computed by running the previous port to its end.

@@ -36,6 +36,15 @@ const A2 = {
 };
 const u16 = (v) => v & 0xffff;
 
+/**
+ * Where a jump may start.  The glow is a feedback loop, so a picture depends on all the pictures before
+ * it; but the loop forgets.  [from, sure]: a run started at tick `from` with an empty screen has the same
+ * picture, byte for byte, as the uninterrupted run from tick `sure` on.  Found by trying a start every
+ * 35 ticks; checked by tests/test_rate.mjs.
+ */
+export const STARTS = [[0, 0], [245, 767], [665, 1072], [1015, 1306], [2065, 2726], [2835, 3068], [3185, 3647], [4060, 4367], [5320, 5725], [5915, 5931], [6230, 7213]];
+export const SAVE_EVERY = 70; // ticks between the screens kept for later jumps
+
 export class Part2 extends Part3 {
   constructor(image, opts = {}) {
     super(image, opts);
@@ -47,6 +56,35 @@ export class Part2 extends Part3 {
     this.shadeTable();
     this.setW(A2.gradient, 0x18); // 0x38ec
     this.gradientMap();
+    this.saved = opts.saved || new Map(); // tick -> screen buffer, from any run of this part: a jump starts at the nearest one
+    this.from = -1; // the first tick of the unbroken run of pictures this run is making
+  }
+
+  /** The pictures feed back, so once a run has started every tick is drawn.  A new run starts as late as it can. */
+  mustDraw(last) {
+    if (this.from < 0) {
+      this.from = 0;
+      for (const [from, sure] of STARTS) if (sure <= last) this.from = from;
+      for (const at of this.saved.keys()) if (at < last && at > this.from) this.from = at;
+    }
+    return this.total === 0 || this.total >= this.from - 1; // the pass before leaves the band buffer as it should be
+  }
+
+  pass(draw) {
+    if (this.total === this.from && this.from > 0) {
+      const s = this.saved.get(this.from);
+      if (s) this.screen.set(s); else this.screen.fill(0, 0, 64000);
+    }
+    super.pass(draw);
+    const t = this.total;
+    // from `sure` on the screen is the real one, and so are all after it
+    if (t % SAVE_EVERY === 0 && !this.saved.has(t) && t > this.from && this.real()) this.saved.set(t, this.screen.slice(0, 64000));
+  }
+
+  /** Is the screen buffer the uninterrupted run's? */
+  real() {
+    const s = STARTS.find(([from]) => from === this.from);
+    return !s || this.total >= s[1];
   }
 
   /** 0x1a98 -- the compose table: out = 0x80 | ((0x1a0 * old + 0x60 * band) >> 1 + carry) >> 8, for old 0..63, band 0..127, three mirrors */
@@ -167,8 +205,6 @@ export class Part2 extends Part3 {
     this.dac.fill(63); // 0x44f8: the last act is a white screen
     this.done = true;
   }
-
-  render() { if (!this.ending) super.render(); }
 }
 
 Part2.CFG = {

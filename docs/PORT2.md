@@ -39,13 +39,26 @@ but only built for values below 64 and 128, in three mirrors, so the high bit
 of the previous output (always set) is ignored: the feedback loop keeps working
 on its own results.  Then the label is pasted in the screen buffer, the buffer is
 copied to the card, and the band is cleared or reloaded from the next picture
-(`[0x1947]`).  A script step (`clearshade`) zeroes the upper half of the table, which breaks
-the loop on purpose: the next frames go dark.
+(`[0x1947]`).  A script step (`clearshade`, script step 22) zeroes the upper half of the table.
+The next picture is 0 everywhere, its high bit gone, and from then on the lookups land in the *lower* half
+of the same segment, which is the gradient map described below: the feedback goes on with
+`new = (slope * band + (256 - slope) * old) >> 8`, and the 118 slope changes of the script (24 up to 246, then
+256 down to 20, then 11) change **how much of the last picture stays**: from 9 % new to no trail at all and back.
 
 The phong lookup map the polygons read, a 128 x 128 ramp `(slope * x + (256 - slope) * y) >> 8`
 (`0x1a67`), sits in the same segment as the shade table (their cells do not
 overlap), and the script changes the slope 118 times (a `call 0x1a67` after each
-write) so that the lighting slides.
+write) so that the lighting slides (and, after `clearshade`, so that the trails get shorter
+and longer: see above).
+
+## One step per tick
+
+The main loop waits for the timer before each compose (0x370c), so a machine that keeps up makes exactly one
+picture, and one step of the feedback, per tick: 70.086 a second.  The page does the same: every tick is
+composed, whether or not the display shows it.  A jump cannot compute such a picture alone, but the loop
+forgets: from the start ticks listed in `STARTS` (`part2.js`) a run begun with an empty screen meets the real one
+byte for byte after 16 to 983 ticks.  A jump therefore replays at most 1,970 ticks, and usually starts from a screen buffer
+kept every 70 ticks by an earlier run.
 
 ## The palette
 
@@ -63,3 +76,4 @@ table clear that the simpler dumper cannot represent).
 
 `tests/test_port3_run.mjs --block 2`: from the first instruction, frame by frame:
 variables, band buffer, screen buffer, shade table and map, DAC, picture.
+`tests/test_rate.mjs original 2`: the player's own code path at one tick per picture, picture and DAC.

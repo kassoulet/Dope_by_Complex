@@ -3,7 +3,7 @@
  * on the canvas.
  *
  * The page plays the demo in order.  Part 1 is the original's own picture and palette, transcoded
- * from DOPE.EXE (web/js/part1.js) and driven by the song clock, so the first ~39 s are the 1995
+ * from DOPE.EXE (web/js/part1.js) and driven by the song clock, so the first 38 s are the 1995
  * thing; when the part's counter runs out the page hands over to the ports of parts 2..7
  * (web/js/ports/, run in a worker by emuworker.js).  `?vm=1` plays part 1 on its own.
  *
@@ -119,6 +119,16 @@ function now() {
   return framesDone / sr + extra;
 }
 
+// The browser moves audio.currentTime in steps longer than a tick, which would show one picture twice and
+// skip the next.  The pictures follow the computer's clock instead, pulled gently towards the song's.
+let smoothT = 0, smoothWall = 0;
+function pictureTime() {
+  const t = now(), w = performance.now() / 1000, guess = smoothT + w - smoothWall;
+  smoothT = paused || Math.abs(t - guess) > 0.1 ? t : guess + (t - guess) * 0.05;
+  smoothWall = w;
+  return smoothT;
+}
+
 function seekTo(seconds) {
   seconds = Math.max(0, Math.min(duration - 0.05, seconds));
   if (emu) emu.markSeek();
@@ -218,7 +228,7 @@ async function start() {
 /* ----------------------------------------------------------------- drawing */
 
 function frame() {
-  const t = now();
+  const t = pictureTime();
   perfNote("raf", performance.now() - lastRaf); lastRaf = performance.now();
   if (t >= duration - 0.05) { seekTo(0); } else { drawAt(t); updateTransport(t); }
   requestAnimationFrame(frame);

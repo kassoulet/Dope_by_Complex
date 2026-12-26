@@ -189,6 +189,17 @@ buffer.
 
 * 3 KB of code became about 430 lines, including comments.
 * 160 routine checks + 3,700 lock-step frames, all identical.
-* The port runs part 4 at 33 pictures/s in headless Chrome on a software renderer
-  during the fire, 9 during the terrain; the original needed a Pentium for the
-  terrain.
+* One picture per tick on the page (70.086/s): 0.4 ms each in node.  The original needed a Pentium
+  for the terrain.
+
+## What moves on which tick
+
+The main loop never waits: it draws, checks the counter, draws again.  The timer hook (0x1b20) sets the pace:
+
+* **every tick**: the terrain's scroll (+2), the label's slide, the cross fade's position;
+* **every second tick** (odd ones): the fire's drift and angle, and the palette upload.
+
+The fire takes a step only when its shift has changed (0x1bab compares it with the last one), so it runs at half
+the tick rate however many pictures are drawn.  The page used to draw every second tick only, which lost
+half the terrain's and the labels' steps.  It also looked at the script after drawing; a loop that keeps up draws again after it,
+so the last picture of a tick already belongs to the new stage (`tests/test_rate.mjs original 4`).
