@@ -1,5 +1,16 @@
 # DOPE — COMPLEX (The Gathering 95) — in the browser
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/Dope_by_Complex/web/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1 of the web port"></a>
+<a href="https://kassoulet.github.io/Dope_by_Complex/web/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2 of the web port"></a>
+<a href="https://kassoulet.github.io/Dope_by_Complex/web/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3 of the web port"></a>
+<a href="https://kassoulet.github.io/Dope_by_Complex/web/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4 of the web port"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/Dope_by_Complex/web/).
+<!-- /screenshots -->
+
 A browser version of the 1995 DOS demo *DOPE* by Complex (jmagic, jugi, reward),
 made by taking `DOPE.EXE` apart.  Everything runs from the demo's own files:
 `DOPE.EXE` (RNC packed) and `DOPE.MOD`.
