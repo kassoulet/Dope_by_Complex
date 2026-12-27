@@ -150,6 +150,21 @@ and 7 started all the same.  So what decides a start is the lengths and pauses b
   Computed for 48 kHz.  libopenmpt rounds a tick to whole samples, so at 44.1 kHz the music is up to 0.07 s ahead at the end, and at 96 kHz 0.21 s behind (calculated).
 * The page ends (7:39) with part 7, as the original does, which then goes back to text mode; the module would go on to 8:34.
 
+## Music and picture
+
+libopenmpt goes to the next row when it is sent to a time, so after a jump the music was ahead of the picture by up to a row, and the page took the asked time for the real one, so nothing corrected it. Now the picture's time comes from the audio clock without its steps (`web/js/playclock.js`), and the module starts at the picture's time to the sample (`seekExact` in `web/js/openmpt.js`).
+
+| music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
+|---|---|---|
+| played from the start | -2.7 | -1.3 |
+| after 9 jumps | -1.1 to +71.6 | -3.3 to +3.8 |
+| after a pause | +54.5 | +1.8 |
+| after 20 s of playing | +35.3 | +3.7 |
+
+Measured with `node tests/test_music.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
+
+The times are those of the song as libopenmpt plays it, so the known differences from the original listed above (its faster first patterns) are unchanged. New pictures per second in Firefox at 60 refreshes per second: 60.0 before, 59.8 now.
+
 ## Layout
 
 ```
@@ -158,6 +173,7 @@ web/*.html            the docs as pages (engine, porting, port2 ... port7), made
 web/js/main.js        the page: audio callback, transport, part 1 / ports switch
 web/js/openmpt.js     DOPE.MOD in libopenmpt (render, seek)
 web/js/audioworklet.js  runs it on the audio thread and reports the song clock
+web/js/playclock.js   the time of the picture, tied to the audio clock
 web/vendor/           libopenmpt compiled to WebAssembly (chiptune3's build) and its licences
 web/js/rnc.js         RNC ProPack decompressor -- reads the blocks out of DOPE.EXE
 web/js/part1.js       part 1 transcoded: picture + scroll + palette, written as pixels
@@ -192,6 +208,7 @@ node tests/test_rate.mjs original [block...]   # one picture per tick, the page'
 node tests/test_rate.mjs jumps [block...]      # jumps, skipped and repeated pictures = playing; ms per picture
 node tests/test_starts.mjs [44100]             # the parts' starts against the music, page and DOSBox-X, differences in seconds
 node tests/test_firefox.mjs [--url URL]        # the real page in muted headless Firefox: pictures/s, pause, jumps byte for byte
+node tests/test_music.mjs [URL]                # music against picture: the samples really played, in muted headless Firefox
 node tests/test_browser.mjs      # the real page in headless Chrome: audio, pause, seek, loop
 node tests/test_page_ports.mjs   # the real page shows the ports' pictures (parts 3, 5, 7 byte for byte)
 node tools/perf.mjs [seconds]    # where the page stutters: frame intervals, worker times, heap, per part

@@ -37,9 +37,25 @@ export class Song {
     this.duration = lib._openmpt_module_get_duration_seconds(this.ptr);
   }
 
-  /** Move to `seconds` into the song (libopenmpt replays the song state up to there). */
+  /** Move to the first row at or after `seconds` (libopenmpt replays the song state up to there): up to a row late. */
   seek(seconds) {
     this.lib._openmpt_module_set_position_seconds(this.ptr, seconds);
+  }
+
+  /** Move to `seconds` to the sample: start from a row before it and render up to it unheard. */
+  seekExact(seconds, sampleRate) {
+    const lib = this.lib;
+    let from, back = 0;
+    do {
+      back += 0.25;
+      from = lib._openmpt_module_set_position_seconds(this.ptr, Math.max(0, seconds - back));
+    } while (from > seconds && back < seconds);
+    let skip = Math.round((seconds - from) * sampleRate);
+    while (skip > 0) {
+      const n = lib._openmpt_module_read_float_stereo(this.ptr, sampleRate, Math.min(skip, CHUNK), this.left, this.right);
+      if (n === 0) break;
+      skip -= n;
+    }
   }
 
   get position() { return this.lib._openmpt_module_get_position_seconds(this.ptr); }

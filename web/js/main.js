@@ -13,6 +13,7 @@
  */
 
 
+import { PlayClock } from "./playclock.js";
 import { findBlocks } from "./rnc.js";
 import { EmuParts } from "./emuparts.js";
 import { Part1, W, H, counterAt, END_COUNTER, PART1_SECONDS } from "./part1.js";
@@ -33,8 +34,6 @@ const pctx = canvas.getContext("2d");
 pctx.imageSmoothingEnabled = false;
 
 let songInfo = null; // what libopenmpt says about DOPE.MOD: channels, patterns, orders
-let epoch = 0; // counts seeks; positions the audio thread sent before the latest one are stale
-let posTime = 0; // the audio clock when framesDone was reported
 let bytes = null;
 let audio = null;
 let node = null;
@@ -45,9 +44,7 @@ let part1Start = 0; // the module plays for a moment before part 1 is loaded
 let started = false;
 let clockOn = false; // the clock only runs once DOPE.EXE, the module and the audio are ready
 let paused = false;
-let framesDone = 0; // song clock, in output frames
-let wallT = 0; // silent fallback clock
-let wallMark = 0;
+const clock = new PlayClock(); // the song's time, tied to the clock the sound is played by (playclock.js)
 let part = null;
 let partImage = null;
 let playing = null;
@@ -112,32 +109,13 @@ window.addEventListener("error", (e) => { status.textContent = `JS error: ${e.me
 /* ------------------------------------------------------------------ clock */
 
 function now() {
-  if (!clockOn) return wallT; // still loading: the song has not started
-  if (!node) return wallT + (paused || !started ? 0 : performance.now() / 1000 - wallMark);
-  // the audio thread reports every 2048 frames: extrapolate between reports
-  const extra = paused ? 0 : Math.min(4096 / sr, Math.max(0, audio.currentTime - posTime));
-  return framesDone / sr + extra;
-}
-
-// The browser moves audio.currentTime in steps longer than a tick, which would show one picture twice and
-// skip the next.  The pictures follow the computer's clock instead, pulled gently towards the song's.
-let smoothT = 0, smoothWall = 0;
-function pictureTime() {
-  const t = now(), w = performance.now() / 1000, guess = smoothT + w - smoothWall;
-  smoothT = paused || Math.abs(t - guess) > 0.1 ? t : guess + (t - guess) * 0.05;
-  smoothWall = w;
-  return smoothT;
+  return clock.read(); // stands still while loading and in a pause
 }
 
 function seekTo(seconds) {
   seconds = Math.max(0, Math.min(duration - 0.05, seconds));
   if (emu) emu.markSeek();
-  epoch++;
-  if (node) node.port.postMessage({ cmd: "seek", seconds, epoch });
-  framesDone = Math.round(seconds * sr);
-  wallT = seconds;
-  wallMark = performance.now() / 1000;
-  if (audio) posTime = audio.currentTime;
+  clock.seek(seconds);
   drawAt(seconds);
   updateTransport(seconds);
 }
@@ -145,12 +123,11 @@ function seekTo(seconds) {
 function setPaused(p) {
   if (!started) return;
   if (p === paused) return;
-  const t = now();
   paused = p;
-  if (!node) { wallT = t; wallMark = performance.now() / 1000; }
+  if (clockOn) { if (paused) clock.stop(); else clock.start(); }
   playBtn.textContent = paused ? "▶ play" : "❚❚ pause";
-  if (node) { node.port.postMessage({ cmd: "pause", on: paused }); if (paused) lastLevel = 0; }
-  if (audio && !paused) { audio.resume().catch(() => {}); posTime = audio.currentTime; }
+  if (paused) lastLevel = 0;
+  if (audio && !paused) audio.resume().catch(() => {});
 }
 
 function updateTransport(t) {
@@ -168,22 +145,22 @@ async function fetchBytes(url) {
 }
 
 // The song is rendered by libopenmpt in an AudioWorklet (js/audioworklet.js), on the audio thread, so
-// nothing the page draws can make it stutter.  The song clock is the number of frames it reports having
-// rendered; between reports (every 2048 frames) it is extrapolated from the audio clock.
+// nothing the page draws can make it stutter.  The song's time comes from the audio clock (playclock.js); the
+// song is put there to the sample, and its reports (every 2048 frames) only check that it still is.
 async function startAudio() {
   audio = new AudioContext();
   audio.resume().catch(() => {});
   sr = audio.sampleRate;
   await audio.audioWorklet.addModule(new URL("./audioworklet.js", import.meta.url));
   node = new AudioWorkletNode(audio, "dope-song", { numberOfInputs: 0, outputChannelCount: [2] });
+  let checkSong = null;
   const ready = new Promise((resolve) => {
     node.port.onmessage = (e) => {
       const d = e.data;
       if (d.type === "ready") resolve(d);
-      else if (d.type === "pos" && d.epoch === epoch) {
-        framesDone = d.frames;
-        posTime = d.time;
+      else if (d.type === "pos") {
         lastLevel = paused ? 0 : d.peak;
+        if (checkSong) checkSong({ pos: d.frames / sr, at: d.time });
       }
     };
   });
@@ -191,6 +168,16 @@ async function startAudio() {
   node.port.postMessage({ cmd: "load", bytes: copy }, [copy.buffer]);
   songInfo = await ready;
   node.connect(audio.destination);
+  const tell = (m) => node.port.postMessage(m);
+  tell({ cmd: "pause", on: true }); // silent until the clock starts
+  clock.attach(audio, {
+    setPosAt: (seconds, at) => tell({ cmd: "seek", seconds, at }),
+    pause: () => tell({ cmd: "pause", on: true }),
+    unpause: () => tell({ cmd: "pause", on: false }),
+    onProgress: (f) => { checkSong = f; },
+    duration: songInfo.duration,
+  });
+  await clock.wake();
 }
 
 async function start() {
@@ -219,8 +206,8 @@ async function start() {
     console.warn("audio unavailable:", err);
     status.textContent = "DOPE.MOD (audio unavailable)";
   }
-  wallMark = performance.now() / 1000;
   clockOn = true;
+  if (!paused) clock.start();
   playBtn.disabled = false;
   playBtn.textContent = "❚❚ pause";
   requestAnimationFrame(frame);
@@ -229,7 +216,7 @@ async function start() {
 /* ----------------------------------------------------------------- drawing */
 
 function frame() {
-  const t = pictureTime();
+  const t = now();
   perfNote("raf", performance.now() - lastRaf); lastRaf = performance.now();
   if (t >= duration - 0.05) { seekTo(0); } else { drawAt(t); updateTransport(t); }
   requestAnimationFrame(frame);
@@ -300,7 +287,7 @@ window.__dope = {
   get status() { return status.textContent; },
   get audioState() { return audio ? audio.state : null; },
   get audioLevel() { return lastLevel; },
-  get frames() { return framesDone; },
+  get frames() { return Math.round(now() * sr); },
   get perf() { return perf; },
   get workerStats() { return emu ? emu.stats : null; },
   resetPerf() { for (const k of Object.keys(perf)) delete perf[k]; },
