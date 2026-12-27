@@ -66,10 +66,11 @@ Part 2's handler (block 2 0x1B21) has the same ending with the order `add [cs:0x
 0211: mov [cs:0x4],ax            ; the reload value of the one-shot in section 2
 ```
 
-The routine measures how many PIT counts one vertical retrace period takes (about 17,000 at 70 Hz: 1,193,182 / 70.09), scales it by 990/2048 with an `imul` and a `shr` (no
-division, power-of-two divisor) and keeps that as the one-shot delay the handler of section 2 re-arms after each retrace. My reading: the interrupt then fires a little under half a
-frame after the start of the retrace, so the CRTC and palette writes always happen at the same point of the frame whatever the monitor rate. That is inference from the constant;
-that there is one interrupt per retrace, 70.086 a second in this mode, follows from the wait in the handler. The `0x3de` and the `0xb` are in the bytes; "just under half a frame" is arithmetic.
+The routine measures one vertical retrace period with the timer chip. In mode 3 the chip counts down by two, so the result is twice the period: about 34,050 at 70 Hz (2 x 1,193,182 / 70.09).
+It is scaled by 990/2048 with an `imul` and a `shr` (no division, power-of-two divisor), which halves it and takes 3.3 % off, and kept as the one-shot delay (about 16,460 counts) that the handler
+of section 2 re-arms after each retrace. In that mode (0) the chip counts by one, so the interrupt fires 96.7 % of a frame after the start of a retrace, just before the next one, and the
+handler has only a short wait for it. One interrupt per retrace, 70.086 a second in this mode, follows from that wait. (Until 2026-12-27 this page took the measurement for a single count and
+read the delay as half a frame.) The bytes give the `0x3de` and the `0xb`; the rest is arithmetic, not a measurement.
 
 ## 4. A 64 entry gradient that saturates by not adding (block 1 0xC00)
 
