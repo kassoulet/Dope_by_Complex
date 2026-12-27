@@ -5,7 +5,7 @@
 import { spawn } from 'child_process';
 import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 
-const NEAR = 8;                                                  // ms: at most 5 on a quiet machine; with other programs at work single runs reached 7.7
+const NEAR = 8;                                                  // ms: the aim is 5; with other programs at work single runs reached 7.7
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- the module without a jump, left + right
