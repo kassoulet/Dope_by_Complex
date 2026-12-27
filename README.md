@@ -156,10 +156,10 @@ libopenmpt goes to the next row when it is sent to a time, so after a jump the m
 
 | music minus picture, ms (Firefox, 48 kHz, 2026-12-27) | before | now |
 |---|---|---|
-| played from the start | -2.7 | -1.3 |
-| after 9 jumps | -1.1 to +71.6 | -3.3 to +3.8 |
-| after a pause | +54.5 | +1.8 |
-| after 20 s of playing | +35.3 | +3.7 |
+| played from the start | -2.7 | -1.6 |
+| after 9 jumps | -1.1 to +71.6 | -1.7 to +3.3 |
+| after a pause | +54.5 | -1.6 |
+| after 20 s of playing | +35.3 | -1.2 |
 
 Measured with `node tests/test_music.mjs` (headless, muted): the samples the player really puts out are recorded in the page, found again in an uninterrupted rendering of the module, and compared with the picture's time at every refresh; one run each. It fails on the old player (`WEB=DIR` serves another copy). The pictures at the 9 jump times are the same as before (`--pictures`). Not checked: the delay of the sound card and the screen, 44.1 kHz, Chrome, the sound by ear.
 

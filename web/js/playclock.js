@@ -13,7 +13,7 @@ const FAR = 0.1;                   // more is not a step but a clock that was la
 const APART = 0.03;                // the module is moved again when it is further than this from the picture
 
 class SmoothClock {
-  restart() { this.time = null; }
+  restart() { this.time = null; this.n = 1; }
   at(audio, now) {
     if (this.time == null) { this.now = now; this.n = 1; return this.time = audio; }
     const passed = Math.max(0, now - this.now), next = this.time + passed, off = audio - next;
@@ -24,6 +24,8 @@ class SmoothClock {
     // else too far ahead: wait for the audio clock, never run backwards
     return this.time;
   }
+  // the worklet is busy for a moment with a jump and the audio clock falls back by that much: close in quickly again
+  hurry() { this.n = Math.min(this.n, 12); }
   // How much of the distance to go.  At first the mean of the readings so far, as one alone may be a step old, and
   // for two seconds a quicker pull, because a new context's clock settles late.
   gain(passed) {
@@ -77,6 +79,7 @@ export class PlayClock {
   send() {
     if (!this.cp) return;
     this.read(); this.sent = performance.now();
+    this.smooth.hurry();
     this.cp.setPosAt(this.moduleTime(this.pos), this.byAudio ? this.t : this.ac.currentTime);
   }
   seek(pos) { this.read(); this.pos = this.from = pos; if (this.playing) this.send(); }     // paused: start() sends it
