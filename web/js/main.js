@@ -148,7 +148,7 @@ async function fetchBytes(url) {
 // nothing the page draws can make it stutter.  The song's time comes from the audio clock (playclock.js); the
 // song is put there to the sample, and its reports (every 2048 frames) only check that it still is.
 async function startAudio() {
-  audio = new AudioContext();
+  audio = new AudioContext({ sampleRate: 48000 }); // timeline.js counts on this rate
   audio.resume().catch(() => {});
   sr = audio.sampleRate;
   await audio.audioWorklet.addModule(new URL("./audioworklet.js", import.meta.url));

@@ -158,7 +158,8 @@ and 7 started all the same.  So what decides a start is the lengths and pauses b
   screen, after part 6 a black one.  Before part 1 the original is still in text mode; the page shows black.
 * **The music's speed**: the original's first three patterns are 0.5 % faster than libopenmpt's (the sound card's timer counts in 320 us steps).  The page
   starts each part on the original's row, so its pause before part 2 is 0.36 s instead of 0.15; within part 1 the music drifts up to 0.21 s behind the original's.
-  Computed for 48 kHz.  libopenmpt rounds a tick to whole samples, so at 44.1 kHz the music is up to 0.07 s ahead at the end, and at 96 kHz 0.21 s behind (calculated).
+  Computed for 48 kHz.  libopenmpt rounds a tick to whole samples, so at 44.1 kHz the music would be 0.07 s ahead at the end; since 2026-12-27 the page
+  always asks for 48 kHz.
 * The page ends (7:39) with part 7, as the original does, which then goes back to text mode; the module would go on to 8:34.
 
 ## Music and picture

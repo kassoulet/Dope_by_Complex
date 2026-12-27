@@ -13,7 +13,7 @@
  * libopenmpt rounds a tick down to whole samples: at 48 kHz 1081 samples (22.521 ms), and 983 (20.479 ms)
  * from the fourth pattern on, where the driver has 64 steps (20.48 ms).  songTime() turns the original's
  * clock into the time at which libopenmpt plays the same row, so that a part starts on the row it starts
- * on in the original.  At 44.1 kHz the rounding is another one, and the music up to 0.07 s ahead at the end.
+ * on in the original.  At 44.1 kHz the rounding is another one (0.07 s at the end), so main.js asks for 48 kHz.
  */
 import { TICK_HZ } from "./ports/image.js";
 
