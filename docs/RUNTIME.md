@@ -770,13 +770,14 @@ Question: how long is each part, and what lies between two parts?
 
 ## Session 2026-12-28: jumps into part 2
 
-* **Where the time went** (node profile of 11 first jumps into part 2, 13 s): the triangle routine with its variables read and written byte by byte in `cs` about 60 %, the
-  glow's table lookups 11 %, vertices and sort 8 %.  In Firefox writing the strip of credits byte by byte took 219 of 939 ms.
+* **Where the time went** (node profile of 11 jumps into part 2, 13.1 s in all): the triangle routines and the helpers that read and wrote their variables byte by byte in `cs`
+  9.7 s (other code uses these helpers too), the glow's table lookups 1.4 s.  In Firefox, with the triangles already faster, the strip of credits took 219 of the 939 ms of a jump.
 * **Triangles**: the variables are now one `Int32Array` (`state` in `raster3.js`); `save()` writes them to the original's addresses, which only the tests call.  The engine's
   segment is read as words and dwords.  Node, ms per tick, parts 2, 3, 5, 6, 7: 1.20, 0.88, 0.83, 1.11, 1.87 before; 0.64, 0.34, 0.30, 0.45, 0.62 now.
 * **Glow**: the two kinds of table cells hold straight formulas, so four pixels are computed at once; black on black is skipped.  The computing alone gained nothing, the skip did.
 * **`STARTS`**: searched again (every 20 ticks, every 4 from 1540 to 2100, every 6 from 6062 to 6420) with three guesses for the first screen.  From tick 1771 to 2183 and 2267 to 2686 nothing
-  better than 1040 and 1556 was found: two pixels keep a difference of 5 for hundreds of ticks.  So those are the longest replays, 1,143 and 1,130 ticks.
+  better than 1040 and 1556 was found.  The glow's rounding holds small differences: of a run begun black at 1200, 76 pixels are still 5 off at tick 1960, and two are 1 off at 2160.
+  So those are the longest replays, 1,143 and 1,130 ticks.
 * **Worker**: while paused, the preparations took every second 20 ms slice from a jump under way.  They now wait for it.  While a part plays they use what is left before the next picture but 6 ms.
-* **Checks**: all 29,352 pictures equal before and after; `test_rate.mjs original` for parts 2, 3, 5 and 7: 7296, 3605, 4480 and 2100 pictures identical; `test_rate.mjs jumps` all parts; `test_jumps.mjs` 240 jumps;
+* **Checks**: all 29,352 pictures equal before and after; `test_rate.mjs original` for parts 2 to 7: 7296, 3605, 7430, 4480, 3990 and 2100 pictures identical; `test_rate.mjs jumps` all parts; `test_jumps.mjs` 240 jumps;
   `test_port3_run.mjs 250` for the five engine parts (all variables); `test_engine3.mjs --quick` 58/58; `test_firefox.mjs` 56/56 (load 2.3 to 3.1); `test_music.mjs --short` passes (after 9 jumps -1.3 to +1.9 ms).

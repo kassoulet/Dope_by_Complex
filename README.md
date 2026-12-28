@@ -98,7 +98,7 @@ The original's rate is **70.086 pictures a second** (mode 13h, one timer interru
 the only rate here.  On a machine that keeps up, parts 2, 3, 5, 6 and 7 make exactly one picture per tick (their
 main loop waits for it); part 4 draws all the time, and what counts is the last picture of each tick.
 
-Exact, with the code path the page uses (`advanceTo`), measured 2026-12-28 on the present code (part 4's and 6's comparison with the original: 2026-12-26):
+Exact, with the code path the page uses (`advanceTo`), measured 2026-12-28 on the present code:
 
 | part | pictures identical to the original's code at one per tick (64000 pixels + 768 DAC values) | jumps, skipped and repeated pictures identical to playing | ms per picture in node, mean / 99 % |
 |---|---|---|---|
@@ -146,7 +146,8 @@ glow is known to come out right (`STARTS` in `part2.js`), or from a screen kept 
 | later, paused, part 2 at 0.15, 0.4, 0.65, 0.95 | 2002, 1331, 1099, 2150 | 313, 432, 481, 1018 (*) |
 | later, paused, parts 3 to 7, four places each | 29 to 396 | 30 to 394 |
 
-One run each, load 1.6 to 1.7 for "now".  (*) before the last starts were added; the first jump to 138 s, 0.95 of the part, takes 428 ms with them.
+One run each, load 1.6 to 1.7 for "now".  The 18 places were measured on the final code, the other rows of "now" before the last
+starts were added.  (*) With those, the first jump to 138 s, 0.95 of the part, takes 428 ms.
 
 `node tests/test_jumps.mjs` runs the page's worker in node: 240 random jumps, 166 more sent elsewhere on the way, four times with a fresh worker; every picture it sends
 is that of the uninterrupted run.  All 29,352 pictures of parts 2 to 7 (pixels and palette) are the same before and after the change.
