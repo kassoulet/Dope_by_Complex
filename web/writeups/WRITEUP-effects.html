@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>DOPE (Complex, 1995) - effects, shared 3D engine, and what is
+exact</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+  :root{--bg:#fff;--fg:#1d1d22;--mut:#666;--ac:#c4155a;--code:#f3f3f6;--bd:#d8d8e0}
+  @media (prefers-color-scheme:dark){:root{--bg:#0b0b10;--fg:#d8d8e0;--mut:#9a9aa8;--ac:#ff6a9a;--code:#17171f;--bd:#33333f}}
+  *{box-sizing:border-box}
+  body{margin:0 auto;max-width:62rem;padding:0 16px;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+  #wunav{display:flex;gap:16px;flex-wrap:wrap;padding-top:12px;padding-bottom:8px;border-bottom:1px solid var(--bd);font-size:14px}
+  a{color:var(--ac)}
+  h1,h2,h3,h4{line-height:1.25;margin-top:1.8em}
+  img{max-width:100%;height:auto;image-rendering:auto}
+  pre{background:var(--code);border:1px solid var(--bd);border-radius:4px;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.4}
+  code{background:var(--code);padding:1px 4px;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}
+  pre code{background:none;padding:0;overflow-wrap:normal}
+  table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+  td,th{border:1px solid var(--bd);padding:4px 8px}
+  blockquote{border-left:3px solid var(--bd);margin-left:0;padding-left:14px;color:var(--mut)}
+  #TOC{font-size:14px}#TOC ul{padding-left:1.2em}
+  #TOC>ul{padding-left:0;list-style:none}
+  details#toc-box{margin:12px 0}
+  </style>
+</head>
+<body>
+<nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/kassoulet/Dope_by_Complex">README on GitHub</a></nav>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a
+href="#dope-complex-1995---effects-shared-3d-engine-and-what-is-exact"
+id="toc-dope-complex-1995---effects-shared-3d-engine-and-what-is-exact">DOPE
+(Complex, 1995) - effects, shared 3D engine, and what is exact</a>
+<ul>
+<li><a href="#0-at-a-glance" id="toc-0-at-a-glance">0. At a glance</a>
+<ul>
+<li><a href="#display-and-timing" id="toc-display-and-timing">Display
+and timing</a></li>
+</ul></li>
+<li><a href="#1-part-1-the-logo-a-window-two-ramps"
+id="toc-1-part-1-the-logo-a-window-two-ramps">1. Part 1: the logo (a
+window, two ramps)</a></li>
+<li><a href="#2-the-shared-3d-engine-parts-2-3-5-6-7"
+id="toc-2-the-shared-3d-engine-parts-2-3-5-6-7">2. The shared 3D engine
+(parts 2, 3, 5, 6, 7)</a>
+<ul>
+<li><a href="#how-a-model-is-stored-and-the-seven-meshes"
+id="toc-how-a-model-is-stored-and-the-seven-meshes">How a model is
+stored, and the seven meshes</a></li>
+</ul></li>
+<li><a href="#3-part-2-credits-and-a-recursive-blur"
+id="toc-3-part-2-credits-and-a-recursive-blur">3. Part 2: credits and a
+recursive blur</a></li>
+<li><a href="#4-part-3-7800-phong-polys"
+id="toc-4-part-3-7800-phong-polys">4. Part 3: 7800 PHONG polys</a></li>
+<li><a href="#5-part-4-fire-clouds-fractal-scape-checker-floor"
+id="toc-5-part-4-fire-clouds-fractal-scape-checker-floor">5. Part 4:
+FIRE clouds, FRACTAL scape, checker floor</a></li>
+<li><a href="#6-part-5-env-mapping-bump-glow"
+id="toc-6-part-5-env-mapping-bump-glow">6. Part 5: ENV mapping, BUMP
+glow</a></li>
+<li><a href="#7-part-6-shadow-material-morph-metal"
+id="toc-7-part-6-shadow-material-morph-metal">7. Part 6: shadow,
+material morph, metal</a></li>
+<li><a href="#8-part-7-multiple-light-sources"
+id="toc-8-part-7-multiple-light-sources">8. Part 7: multiple light
+sources</a></li>
+<li><a href="#9-what-is-exact-what-is-not"
+id="toc-9-what-is-exact-what-is-not">9. What is exact, what is
+not</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1
+id="dope-complex-1995---effects-shared-3d-engine-and-what-is-exact">DOPE
+(Complex, 1995) - effects, shared 3D engine, and what is exact</h1>
+<p><em>DOPE</em> by <strong>Complex</strong> (code jmagic, jugi,
+reward), released at The Gathering 1995. <code>DOPE.EXE</code> is
+584,133 bytes: a DOS MZ header followed by eight RNC ProPack (method 1)
+blocks (a loader with a Gravis UltraSound replay routine, then seven
+demo parts), and <code>DOPE.MOD</code>, a 28 channel module (957,334
+bytes, 8:34 as libopenmpt counts it). The page plays 7:39 of picture,
+then loops. Everything below was read out of the demo's own blocks;
+"block N +0xXXXX" is a file offset in the unpacked block N (the code's
+own addresses are that minus 0x100).</p>
+<h2 id="0-at-a-glance">0. At a glance</h2>
+<table>
+<thead>
+<tr>
+<th>part</th>
+<th style="text-align: right;">length</th>
+<th>on screen</th>
+<th>trick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align: right;">38 s</td>
+<td>the COMPLEX logo</td>
+<td>a 320 pixel window onto a 1024 pixel picture, palette made from two
+ramps</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">104 s</td>
+<td>credits, "phong BLUR motion"</td>
+<td>polygons on a band buffer, the screen is a recursive blur of it</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">51 s</td>
+<td>"7800 PHONG polys"</td>
+<td>per pixel lookup of the interpolated normal</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align: right;">106 s</td>
+<td>"FIRE clouds", "FRACTAL scape", checker floor</td>
+<td>two layers in one byte, a palette that is a 16 x 16 mix table</td>
+</tr>
+<tr>
+<td>5</td>
+<td style="text-align: right;">65 s</td>
+<td>"phong ENV mapping", "BUMP glow"</td>
+<td>the lighting table is rebuilt every tick</td>
+</tr>
+<tr>
+<td>6</td>
+<td style="text-align: right;">57 s</td>
+<td>"SHADOW volume", "material MORPH", "METAL shading"</td>
+<td>lights that follow the camera, palette cross fade per tick</td>
+</tr>
+<tr>
+<td>7</td>
+<td style="text-align: right;">35 s</td>
+<td>"multiple LIGHT sources", "1995 WORLD domination"</td>
+<td>five blobs added into the lookup picture every frame</td>
+</tr>
+</tbody>
+</table>
+<p>Lengths are the scripts' own, <code>web/data/parts.json</code> (timer
+interrupts divided by 70.086 Hz). Parts 2, 3, 5, 6, 7 are one software
+3D engine assembled five times (section 2); part 4 has no polygons at
+all. The only effect-level asset that is not code is data in the blocks:
+pictures, palettes, meshes, a quarter sine, warp fields.</p>
+<h3 id="display-and-timing">Display and timing</h3>
+<ul>
+<li><strong>VGA mode 13h, 320x200, 256 colours</strong>, set with
+<code>int 10h</code> and then reprogrammed (part 1 and 2, 3, 6, 7 touch
+the sequencer; see <code>docs/RUNTIME.md</code>). Pixels are not square,
+so the page draws the 320x200 index image in a 4:3 box (README). The 3D
+projection already builds a 4:3-ish ratio in: x is
+<code>X*f/z / 8</code>, y is <code>3*Y*f/z / 32</code> (asm write-up,
+section 12).</li>
+<li><strong>Every part is driven by its own INT 8 handler</strong>,
+reprogrammed to about one interrupt per video frame (70.086 per second).
+The handler waits for the start of the vertical retrace, re-arms the PIT
+in one shot mode with a divisor calibrated against the monitor, calls
+the part's hook, and chains to the BIOS tick only when a 16 bit
+accumulator of PIT counts carries (asm write-up, sections 1 to 3).</li>
+<li><strong>Parts are overlays.</strong> The loader (block 0) unpacks
+one part at a time. A part is not self contained: part 1 reads data from
+the loader's area, parts 4, 5, 6 start on the screen the previous part
+left. The port reproduces the loader's placement with a 1 MB memory
+image (<code>web/js/ports/image.js</code>: block at segment 0xf8b,
+relocated words get <code>+ segment - 0x10</code>; the relocation lists
+are measured).</li>
+<li><strong>The music is a MOD played by the GUS replay
+routine</strong>; the page plays it with libopenmpt in an AudioWorklet
+and uses the number of audio frames rendered as the clock. Pause and
+seek move picture and sound together. The parts do not read the module's
+position: their timeline is their own timer ticks (script steps), so
+"seek" means restarting a part and fast forwarding its port to that
+tick.</li>
+</ul>
+<h2 id="1-part-1-the-logo-a-window-two-ramps">1. Part 1: the logo (a
+window, two ramps)</h2>
+<p>No polygons and no per frame drawing. The unpacker
+(<code>0xc5c</code>, asm write-up 6) lays a picture of 195 rows of 1024
+pixels into a card memory that part 1 has switched to planar mode with a
+336 plane byte line (CRTC register 0x13 = 0xa8). The screen is then a
+320 pixel window moving over it, two register writes from one
+counter:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co">// web/js/part1.js</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">startPixels</span>(counter) { <span class="cf">return</span> ((counter <span class="op">&gt;&gt;</span> <span class="dv">4</span>) <span class="op">&amp;</span> <span class="bn">0xffff</span>) <span class="op">&lt;&lt;</span> <span class="dv">2</span><span class="op">;</span> }   <span class="co">// CRTC start address, in pixels</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">panPixels</span>(counter)   { <span class="cf">return</span> ((counter <span class="op">&gt;&gt;</span> <span class="dv">2</span>) <span class="op">&amp;</span> <span class="dv">3</span>) <span class="op">-</span> <span class="dv">1</span><span class="op">;</span> }         <span class="co">// attribute controller pan: one pixel per 4 counts</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>frame<span class="op">:</span> out[y<span class="op">*</span><span class="dv">320</span> <span class="op">+</span> x] <span class="op">=</span> vram[ <span class="fu">lineStart</span>(counter) <span class="op">+</span> <span class="dv">1344</span><span class="op">*</span>y <span class="op">+</span> x ]   <span class="co">// a plain window copy</span></span></code></pre></div>
+<p>The ISR adds 2 to the counter per tick, so one scroll pixel is two
+ticks; the part lasts 5376 counts (2688 ticks, 38.4 s).</p>
+<p>The colour change is the other half. 64 colours are rebuilt from two
+64 entry ramps through two index tables stored in the block
+(<code>tblA</code> at block +0x5f0, <code>tblB</code> at +0x8f8):</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">palette</span>(counter) {</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> d <span class="op">=</span> (counter <span class="op">-</span> <span class="bn">0x1f4</span> <span class="op">-</span> <span class="dv">4</span>) <span class="op">&amp;</span> <span class="bn">0xffff</span><span class="op">;</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ramp</span>((<span class="bn">0x1000</span> <span class="op">-</span> d) <span class="op">&amp;</span> <span class="bn">0xffff</span><span class="op">,</span> rampA)<span class="op">;</span>   <span class="co">// one ramp fades out ...</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ramp</span>(d<span class="op">,</span> rampB)<span class="op">;</span>                       <span class="co">// ... the other fades in</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> <span class="dv">192</span><span class="op">;</span> i<span class="op">++</span>) out[i] <span class="op">=</span> <span class="fu">min</span>(<span class="dv">63</span><span class="op">,</span> rampA[tblA[i]] <span class="op">+</span> rampB[tblB[i]])<span class="op">;</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div>
+<p><code>ramp(steps)</code> is 8.8 fixed point: slope
+<code>steps &gt;&gt; 4</code> clamped to 0x100, 64 entries
+<code>ax &gt;&gt; 8</code>, and it stops adding once
+<code>ax &gt; 0x3f00</code> (so it saturates at 63 without a clamp).
+Cross fading two whole palettes costs 192 table lookups and touches no
+pixel.</p>
+<p><strong>Exact vs approximated.</strong> This part is
+<em>transcoded</em>, not emulated: the picture strip and both tables are
+read from <code>DOPE.EXE</code> by <code>web/js/rnc.js</code>. Against
+15 frames captured from the original in DOSBox-X, 11 are byte identical
+and the other four differ by 8 pixels each (32 of 960,000), all in the
+last picture row. The README records that an earlier "the picture
+differs" conclusion was a units mistake in the port (four pixels per
+plane byte; the CRTC start counts plane bytes). The 2 tick palette lag
+(<code>PALETTE_LAG = 4</code> counts) is measured, not derived. The tick
+rate is derived: the interrupt waits for the retrace, so it is the
+mode's 70.086 Hz (an earlier 69 was an artefact of the capture tool,
+<code>docs/RUNTIME.md</code>).</p>
+<h2 id="2-the-shared-3d-engine-parts-2-3-5-6-7">2. The shared 3D engine
+(parts 2, 3, 5, 6, 7)</h2>
+<p>The five parts draw with one engine, not a library: each block links
+its own copy, assembled again with small edits
+(<code>docs/ENGINE.md</code>). Two listings of the copies with the
+numbers blanked out differ in a handful of lines (part 7's against part
+3's in two), which is how the ports were made quickly once part 3
+worked.</p>
+<pre><code>objects   per object record: angles = (own + camera) &gt;&gt; 4, rotation matrix, every vertex rotated, lit, projected; every face culled and keyed
+sort      radix sort of the faces by depth key, one bit per pass, two ended partition
+draw      polygons back to front: a lookup-table (&quot;phong&quot;) fill or a plain texture fill
+compose   paste the label, copy the buffer to the card, restore the background
+timer     (70 Hz, in the INT 8) moves every object by its speed, slides the label
+script    a straight line of &quot;mov [var],imm ... call run&quot; steps, 7 to 153 per part</code></pre>
+<ul>
+<li><strong>Matrix.</strong> One quarter of a sine is stored; the part
+builds a 2048 entry period from it (mirror, negate, copy, 4 words
+<code>lodsw/stosw</code> loops; same routine as part 4's
+<code>buildSine</code>, asm 17). The matrix is nine <code>imul</code> /
+<code>sar 15</code> products in 15 bit fixed point. Part 2's copy adds
+<code>adc eax,0</code> after every <code>sar</code> (rounds to nearest)
+except one; the other four copies lost them all (asm 20).</li>
+<li><strong>Vertices.</strong> <code>x' = X*f/z / 8 + 160</code>,
+<code>y' = 3*Y*f/z / 32 + 100</code>, rounded by
+<code>adc ax,0xa0</code> / <code>adc ax,0x64</code> (asm 12). Two extra
+values per vertex: <code>env</code>, the rotated normal's x,y, and
+<code>tex</code>, from the unrotated normal (parts 3, 7) or from the
+object (2, 5, 6).</li>
+<li><strong>Faces.</strong> Visible when the 16 bit cross product of two
+screen edges has the right sign (a flag flips the test for inward facing
+objects). Keyed by
+<code>(sum of the three depths) &lt;&lt; 16 | slot</code>. Vertex
+offsets are multiples of 4, so the low two bits of vertices 1 and 2 are
+free and carry the face's material (one of four).</li>
+<li><strong>Sort.</strong> An LSD radix sort, one bit per pass, as a
+stable two ended partition (asm 11): 11 passes from bit 21 in parts 3,
+5, 7, 12 in part 6 (bit 20), 14 in part 2 (bit 18). Room for 1,000 to
+2,000 faces: the part's hard limit.</li>
+<li><strong>Fillers.</strong> <em>Phong</em>: two attributes packed as
+two 16 bit lanes in one register, interpolated across the triangle,
+pixel = <code>ds[ row(fs[T]) + U ]</code>: two lookups per pixel. The
+colour depends on where the interpolated normal points, so the
+highlights are smooth with about 1,000 triangles. <em>Texture</em>: one
+attribute, the normal's x,y, as a position in a 256 x 256 picture. A
+face uses the texture fill when its material has no lookup map.</li>
+<li><strong>Edges.</strong> Held as packed screen addresses with 16
+fractional bits, the two edges crossed in two registers so that one
+<code>add / adc / adc</code> steps both (asm 10); the per polygon
+gradients are written into the immediates of the inner loop (asm 8,
+9).</li>
+<li><strong>Quirks kept</strong> (asm 18 to 20): <code>99</code> is
+<code>cwd</code>, not <code>cdq</code>, in the row slope divisions;
+<code>shld ebx,ecx,N</code> with N = 8 (parts 3, 7), 9 (2) or 10 (5, 6);
+the texture inner loops count pixels in <code>al</code>.</li>
+</ul>
+<p>How the copies differ (<code>docs/ENGINE.md</code>; the table there
+was produced by diffing the listings):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>part 2</th>
+<th>part 3</th>
+<th>part 5</th>
+<th>part 6</th>
+<th>part 7</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>rotation matrix</td>
+<td>rounded (<code>adc</code>)</td>
+<td>truncated</td>
+<td>truncated</td>
+<td>truncated</td>
+<td>truncated</td>
+</tr>
+<tr>
+<td>vertex <code>tex</code></td>
+<td>from the object</td>
+<td>from the normal</td>
+<td>from the object</td>
+<td>from the object</td>
+<td>from the normal</td>
+</tr>
+<tr>
+<td>sort</td>
+<td>bit 18, 14 passes</td>
+<td>bit 21, 11</td>
+<td>bit 21, 11</td>
+<td>bit 20, 12</td>
+<td>bit 21, 11</td>
+</tr>
+<tr>
+<td>phong <code>shld</code></td>
+<td>9</td>
+<td>8</td>
+<td>10</td>
+<td>10</td>
+<td>8</td>
+</tr>
+<tr>
+<td>row table</td>
+<td>fixed</td>
+<td>fixed</td>
+<td>rebuilt by the timer</td>
+<td>rebuilt by the timer</td>
+<td>fixed</td>
+</tr>
+<tr>
+<td>lookup picture</td>
+<td>fixed</td>
+<td>fixed</td>
+<td>fixed</td>
+<td>repainted each frame</td>
+<td>repainted each frame</td>
+</tr>
+</tbody>
+</table>
+<h3 id="how-a-model-is-stored-and-the-seven-meshes">How a model is
+stored, and the seven meshes</h3>
+<p>One segment per mesh: a 16 byte header of word offsets, then vertices
+(3 x int16 within +-8191), faces (8 bytes: attribute word, three vertex
+numbers times 4), normals (3 x int16, all of the same length 27,559) and
+texture coordinates (2 x int16). The attribute word is 0 in all seven
+meshes; the material comes from the object record. The scene is a table
+of 0x3A byte records (mesh segment, hidden flag, focal length, position,
+velocity, angles, angular speeds, selector, cull flag, vertex offset);
+the first record is the camera. The timer interrupt does the moving, the
+script only sets speeds and positions: that is all the choreography.</p>
+<table>
+<thead>
+<tr>
+<th>mesh</th>
+<th style="text-align: right;">part</th>
+<th style="text-align: right;">vertices</th>
+<th style="text-align: right;">faces</th>
+<th style="text-align: right;">Euler number</th>
+<th>looks like (my reading of the render)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>part2_ring</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">250</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: right;">0</td>
+<td>a pentagonal slab with a hole</td>
+</tr>
+<tr>
+<td><code>part2_knot</code></td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">432</td>
+<td style="text-align: right;">864</td>
+<td style="text-align: right;">0</td>
+<td>a tube bent into a double C (12 sided, 36 steps)</td>
+</tr>
+<tr>
+<td><code>part3_rock</code></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">514</td>
+<td style="text-align: right;">1024</td>
+<td style="text-align: right;">2</td>
+<td>a lumpy sphere</td>
+</tr>
+<tr>
+<td><code>part5_worm</code></td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">432</td>
+<td style="text-align: right;">864</td>
+<td style="text-align: right;">0</td>
+<td>a tube folded over itself</td>
+</tr>
+<tr>
+<td><code>part6_open</code></td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">352</td>
+<td style="text-align: right;">671</td>
+<td style="text-align: right;">1</td>
+<td>a cat; an open surface</td>
+</tr>
+<tr>
+<td><code>part6_cube</code></td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;">0</td>
+<td>two crossed rings (16 sided, 16 steps)</td>
+</tr>
+<tr>
+<td><code>part7_snakes</code></td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">1446</td>
+<td style="text-align: right;">2888</td>
+<td style="text-align: right;">2</td>
+<td>an eight armed star, flat</td>
+</tr>
+</tbody>
+</table>
+<p><code>V - E + F</code> tells what they are: 2 a sphere, 0 a torus (a
+12 or 16 sided section swept along a closed path, hence 432 = 12 x 36,
+256 = 16 x 16), 1 a surface with a boundary. The tubes of parts 2 and 5
+have the same topology and size and a different path. Renders:
+<code>docs/EFFECTS.md</code>, generated by
+<code>tools/models.mjs</code>.</p>
+<p>Copies of the existing renders (shaded and wireframe, three views
+each, from <code>web/img/models/</code>):</p>
+<p><img src="figures/part2_ring.png" alt="part2_ring" /> <img
+src="figures/part2_knot.png" alt="part2_knot" /> <img
+src="figures/part3_rock.png" alt="part3_rock" /> <img
+src="figures/part5_worm.png" alt="part5_worm" /> <img
+src="figures/part6_open.png" alt="part6_open" /> <img
+src="figures/part6_cube.png" alt="part6_cube" /> <img
+src="figures/part7_snakes.png" alt="part7_snakes" /></p>
+<h2 id="3-part-2-credits-and-a-recursive-blur">3. Part 2: credits and a
+recursive blur</h2>
+<p><img src="web/img/parts/part2.png" alt="part 2" /></p>
+<p>The oldest copy of the engine, and the only part where the engine
+does not draw on the screen. The polygons go into a <strong>band
+buffer</strong>; the credit text is not a font but four pre shaded 320 x
+32 pictures loaded one after the other into a strip of the band. Then,
+for every pixel of the screen buffer:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co">// web/js/ports/part2.js compose()</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (<span class="kw">let</span> i <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> i <span class="op">&lt;</span> <span class="dv">64000</span><span class="op">;</span> i<span class="op">++</span>) scr[i] <span class="op">=</span> shade[(scr[i] <span class="op">&lt;&lt;</span> <span class="dv">8</span>) <span class="op">|</span> band[i]]<span class="op">;</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co">// shade table (0x1a98): 0x80 | ((0x1a0*old + 0x60*band) &gt;&gt; 1) &gt;&gt; 8, i.e. 81% old, 19% new</span></span></code></pre></div>
+<p>The output is written back into the same buffer, so it is a feedback
+filter: each frame is 81 % the previous screen and 19 % the new band.
+Moving shapes leave soft trails and the text melts in. The table is 64
+KB, built three times over (offsets <code>+0x80</code>,
+<code>-0x8000</code>, <code>-0x7f80</code>) so the high bit that every
+output carries is ignored by the next lookup. A script step
+(<code>clearshade</code>) zeroes the upper half of the table; the
+outputs lose their high bit and the lookups land in the lower half of
+the segment, where the gradient map below lives. The feedback goes on
+through it,
+<code>new = (slope*band + (256 - slope)*old) &gt;&gt; 8</code>: the
+slope is now the blur's strength.</p>
+<p>The lighting is a 128 x 128 ramp
+<code>(slope*x + (256 - slope)*y) &gt;&gt; 8</code> that the script
+re-slopes 118 times: the sheen slides over the surfaces, and the trails
+go from long to none and back. The loop waits for the timer before each
+compose, so on a machine that keeps up the blur takes one step per tick;
+the page composes every tick too, shown or not. The second object (the
+C) is drawn with the plain texture fill (17,000 of 44,000 polygons over
+the part), the first with the lookup fill.</p>
+<p>The palette: while <code>[0x193f] == 1</code> the timer rewrites all
+256 DAC entries every tick from a fixed base palette through a 64 entry
+brightness ramp that reaches the identity after 64 ticks (a fade in);
+the part ends by setting all 768 values to 63 (white).</p>
+<p><strong>Exact vs approximated.</strong> Exact: the port is run in
+lock step against the original's own code for 3,657 frames, comparing
+every variable, the band and screen buffers, the shade table, the DAC
+and the picture (<code>tests/test_port3_run.mjs --block 2</code>). The
+script is decoded from the machine code (153 steps,
+<code>tools/scriptdump2.py</code>), not retyped.</p>
+<h2 id="4-part-3-7800-phong-polys">4. Part 3: 7800 PHONG polys</h2>
+<p><img src="web/img/parts/part3.png" alt="part 3" /></p>
+<p>One lumpy sphere tumbling in front of a starfield: the clean case of
+the engine. The matrix and the vertex stage give each vertex two
+coordinate pairs (rotated normal, unrotated normal); the filler
+interpolates both across the triangle with the packed
+<code>add/adc/adc</code> chain; per pixel it looks the pair up in a 128
+x 128 map <code>fs</code>, and the byte found there picks a row offset
+into a 256 x 256 picture <code>ds</code> where the other pair gives the
+column. Back faces are culled: 300 to 530 triangles are drawn per frame.
+The background nebula is copied under the next frame as soon as the last
+one is copied out, so there is no clear.</p>
+<p>The title's 7,800 is not a number the port can reproduce: no frame
+draws more than 533 triangles and the mesh has 1,024 (the record table
+has three more copies of the sphere at other zoom factors, hidden and
+never shown by the script). Part 3 has a 21 step script.</p>
+<p><strong>Exact vs approximated.</strong> Exact in lock step (1,812
+frames, every variable, frame buffer, picture, DAC), with a short masked
+list of scratch variables the port has no use for (the sort's end
+pointer, temporaries, one dead store), documented in
+<code>tests/test_port3_run.mjs</code>.</p>
+<h2 id="5-part-4-fire-clouds-fractal-scape-checker-floor">5. Part 4:
+FIRE clouds, FRACTAL scape, checker floor</h2>
+<p><img src="web/img/parts/part4.png" alt="part 4" /></p>
+<p>No 3D engine; 7,443 ticks, three layers sharing every byte of the
+screen.</p>
+<p><strong>Two layers in one byte, and a computed palette.</strong> The
+high nibble of a pixel is the fire's intensity (0..14), the low nibble a
+second layer (landscape or picture, 0..15). The palette is the 16 x 16
+table of all combinations, computed:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">// part4.js mixPalette: 720 DAC bytes = 15 fire levels x 16 layer colours x RGB</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>v <span class="op">=</span> rampA[p1[lo<span class="op">*</span><span class="dv">3</span> <span class="op">+</span> c]] <span class="op">+</span> rampB[p2[hi<span class="op">*</span><span class="dv">3</span> <span class="op">+</span> c]]<span class="op">;</span>  out <span class="op">=</span> v <span class="op">&gt;</span> <span class="dv">63</span> <span class="op">?</span> <span class="dv">63</span> <span class="op">:</span> v<span class="op">;</span></span></code></pre></div>
+<p><code>p1</code> is 16 RGB colours for the second layer,
+<code>p2</code> 16 for the fire, <code>rampA</code>/<code>rampB</code>
+the two ramps of part 1 (here the slope is <code>step &gt;&gt; 4</code>;
+part 2's identical routine does not divide). To dissolve the fire into
+another look, or the landscape into the checker, the demo moves no
+pixel: it changes two ramps and uploads 720 palette bytes (the label's
+own 16 colours, 0xf0..0xff, sit outside the table).</p>
+<p><strong>The fire.</strong> A 160 x 200 buffer of intensities. A
+<em>warp field</em> in the data (16,384 pairs of 16 bit offsets) says
+for each pair of pixels where to look in a 64 KB texture; the whole
+animation is <strong>one number</strong>, the shift added to every
+offset (a sine of a running angle plus a steady drift):</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="fu">shiftFor</span>(sine<span class="op">,</span> angle<span class="op">,</span> drift) { <span class="cf">return</span> (((sine[(angle <span class="op">&amp;</span> <span class="bn">0xffe</span>) <span class="op">&gt;&gt;</span> <span class="dv">1</span>] <span class="op">+</span> drift) <span class="op">|</span> <span class="dv">0</span>) <span class="op">&gt;&gt;</span> <span class="dv">8</span>) <span class="op">&amp;</span> <span class="bn">0xffff</span><span class="op">;</span> }</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co">// per pixel:  fire[i] = blend[ fire[i] ][ map[ warp[i] + shift ] ]</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="co">// blend[old][m] = min(0x70, (m*k + old*(256-k) + 63) &gt;&gt; 8),  k = 0x18</span></span></code></pre></div>
+<p><code>blend</code> makes a pixel move k/256 = 9 % of the way from its
+old value to the texture value (an exponential smoothing by lookup). The
+fire buffer is read and written, so it is a feedback system and its look
+depends on how many frames were drawn; the pass is skipped when the
+shift did not change. The texture is first rescaled
+(<code>m = min(0x7f, m*7/4)</code>, <code>squashMap</code>).</p>
+<p><strong>Composing.</strong> The 160 wide fire becomes 320 pixels:
+each value doubled in width, a 4 x 4 ordered dither added (bytes 7, 0,
+4, 1 in <code>edx</code>, rotated one byte per row), the high nibble
+kept, the back buffer's low nibble added; four pixels per iteration (asm
+15). Rows 148..191 go through a 44 row staging buffer so the label (a 70
+x 44 sprite) can slide in from the right edge.</p>
+<p><strong>The landscape</strong> is not 3D: two 256 x 256 byte arrays
+(heights and colours). Rows are drawn far to near; row <code>d</code> is
+map row <code>tbl[row]*16 + scroll</code>, the steps widening with
+distance. Per column the map is sampled in 16.16 with linear
+interpolation (<code>imul</code> then <code>shrd ax,dx,7</code>), the
+height is multiplied by <code>0xaaaa/d</code> and subtracted from the
+row's baseline <code>0x8000/d + 0x48</code>. A per column memory
+<code>ycol</code> holds the highest point drawn so far, and only the
+strip between the old and the new top is painted, so hidden terrain
+costs nothing (classic voxel space occlusion; one division per row, two
+multiplies per column). <code>ycol</code> starts at 100 and is not
+cleared between frames.</p>
+<p><strong>The checker floor</strong> is an IFF ILBM picture (Deluxe
+Paint) in the block: the routine at <code>0x15f3</code> finds the
+<code>CMAP</code> and <code>BODY</code> chunks, shifts the 768 palette
+bytes to 6 bits and unpacks ByteRun1 straight into the back buffer.</p>
+<p><img src="figures/part4_checker_floor.png"
+alt="The checker floor picture: IFF PBM 320x200 at offset 0x177a6 (96,166) of the unpacked block 4 (FORM tag), its own CMAP palette" /></p>
+<p>(Decoded for this write-up from the unpacked block 4 with a short
+ByteRun1 script; the palette is the file's CMAP, 768 bytes with values
+up to 255, shown as stored.)</p>
+<p>The script is eight comparisons of one counter in the main loop
+(<code>0x1e19..0x1f81</code>), each followed by a few stores: fire over
+the previous screen to tick 1400, label "FIRE clouds" in and out, a
+landscape grows out of the fire (palette 1 = terrain), "FRACTAL scape",
+the landscape fades, the checker floor goes under the fire.</p>
+<p><strong>Exact vs approximated.</strong> Exact in the same sense: 160
+routine checks at 8 moments plus a lock step of 3,720 frames
+(<code>tests/test_port4.mjs</code>, <code>test_port4_run.mjs</code>).
+Two initial states are inherited, not computed: the back buffer starts
+as a copy of the card (the previous part's last picture) and the first
+16 colours of <code>p1</code> are read back from the DAC; the page gets
+them by running the previous port to its end. The page draws one picture
+per tick (70.086/s). The fire itself takes a step on every second tick,
+as the interrupt changes its shift only then; the terrain and the labels
+move on every tick.</p>
+<h2 id="6-part-5-env-mapping-bump-glow">6. Part 5: ENV mapping, BUMP
+glow</h2>
+<p><img src="web/img/parts/part5.png" alt="part 5" /></p>
+<p>A thick tube folded like a worm, over the checker floor of part 4
+(its low nibbles are kept as the background layer; the objects use
+colours 16..255). Two fills: for about the first 1,500 ticks ("ENV
+mapping") the worm is covered by the plain texture fill (the golden
+streaked skin); from about tick 1,700, the red "BUMP glow", only by the
+lookup fill whose row table the timer rebuilds every tick:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">// part5.js rebuildRows(dx): 0x3199, called from the timer</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="kw">let</span> bx <span class="op">=</span> <span class="fu">u16</span>(<span class="op">-</span><span class="fu">u16</span>(dx <span class="op">*</span> <span class="dv">8</span>))<span class="op">;</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (k <span class="op">=</span> <span class="dv">0</span><span class="op">;</span> k <span class="op">&lt;</span> <span class="dv">16</span><span class="op">;</span> k<span class="op">++</span>) { r[k] <span class="op">=</span> bx <span class="op">&gt;&gt;</span> <span class="dv">8</span><span class="op">;</span> bx <span class="op">=</span> <span class="fu">u16</span>(bx <span class="op">+</span> dx)<span class="op">;</span> }   <span class="co">// r[k] = ((k - 8) * dx) &gt;&gt; 8</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>rows[<span class="dv">16</span><span class="op">*</span>i <span class="op">+</span> j] <span class="op">=</span> (r[i] <span class="op">&lt;&lt;</span> <span class="dv">8</span>) <span class="op">|</span> r[j]<span class="op">;</span>                              <span class="co">// every pair of entries</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a><span class="co">// dx = ((sin(angle) &gt;&gt; 4) * 3) &gt;&gt; 4, angle moves by a script set speed</span></span></code></pre></div>
+<p>The table is a brightness ramp used on both axes, so the lit sphere
+in the lookup picture swells and shrinks: that is the glow. At the end
+the high nibbles are filled with part 6's first picture and the 16 x 16
+palette is cross faded between two 16 colour palettes (part 4's
+<code>mixPalette</code>): the checker dissolves into the blue background
+of the next part without a pixel drawn, paced by 64 retraces.</p>
+<p><strong>Exact vs approximated.</strong> Lock step over 2,253 frames,
+plus polygon by polygon (<code>--poly</code>), plus the end fade at its
+first and last step. <code>--poly</code> is what found the
+<code>shld 10</code> and the <code>cwd</code> bugs (asm 18, 19).</p>
+<h2 id="7-part-6-shadow-material-morph-metal">7. Part 6: shadow,
+material morph, metal</h2>
+<p><img src="web/img/parts/part6.png" alt="part 6" /></p>
+<p>A cat in front of two crossed rings (blue tubes: the same engine
+drawn with focal length 3,500 so a 256 vertex ring fills the screen) and
+a blue picture. Same fillers and a wobbling row table (here at
+<code>cs:0x10</code>) as part 5, <code>neg edx</code> in the vertex
+stage (mirrors the lighting coordinates), sort from bit 20.</p>
+<ul>
+<li><strong>Lights that follow the view</strong> (<code>0x2f05</code>):
+the 256 wide lookup strip is repainted every frame in its right half.
+Each pixel fades by 0x10 (two pixels at once:
+<code>(ax - 0x1010) &amp; 0x3f3f</code>) and the pattern pixel is added;
+the pattern is 64 x 64, each pixel doubled both ways, and one of 32 is
+chosen by the camera angle,
+<code>(-angle &amp; 0x3fff) &gt;&gt; 9</code>.</li>
+<li><strong>Material morph is a palette fade.</strong> Every tick the
+timer uploads colours 16..207:
+<code>clamp(rampA[paletteA[i]] + rampB[paletteB[i]])</code>,
+<code>paletteB</code> a second palette stored in the block; the ramps
+come from a fade position the script moves. The cat goes from brown to
+steel without any polygon changing.</li>
+<li>End: the DAC is read back and faded to black in 37 steps
+(<code>colour*bx &gt;&gt; 8</code>, <code>bx = 256, 249, ...</code>),
+one per retrace. A mouse driver could change the camera selectors
+(<code>int 33h</code>); without a driver that code is not taken, and the
+port leaves it out.</li>
+</ul>
+<p>Lock step: 2,001 frames plus the fade out. The face list of this copy
+(0x3200) and the vertex arrays overlap the frame buffer's tail (64 KB at
+one segment, arrays 0xff00 later): the port keeps one memory image for
+that reason.</p>
+<h2 id="8-part-7-multiple-light-sources">8. Part 7: multiple light
+sources</h2>
+<p><img src="web/img/parts/part7.png" alt="part 7" /></p>
+<p>An eight armed star (1,446 vertices, flat: depth only +-534 against
++-8191 in the plane) in front of a desert horizon; the camera finally
+flies into it until one arm fills the screen, ending on a strip of
+picture with the word "dope". Its colours come from a 256 x 256 lookup
+picture rebuilt every frame (<code>0x3189</code>): copy a 64 KB
+background (<code>rep movsd</code>), then add five 128 x 128 blob
+sprites with plain 32 bit <code>add</code>s, four pixels at a time, each
+at a position from the sine table at a different multiple of the tick
+counter:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="co">// part7.js, the add at 0x3146: 128 rows of 32 dwords, rows 256 apart</span></span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>sum <span class="op">=</span> (buf32 <span class="op">+</span> blob32) <span class="op">|</span> <span class="dv">0</span><span class="op">;</span>   <span class="co">// bytes carry into each other; the blobs are dark enough that they never overflow</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a><span class="co">// positions: x = sin(t), sin(8t), sin(4t), sin(2t), sin(sin(3t)/8) against the matching cosine</span></span></code></pre></div>
+<p>The star's surface normals look up <em>this</em> picture, so
+highlights swim over the metal with nothing on the object changing. The
+script is 7 steps and 2,100 ticks, then a 128 x 64 strip is copied to
+the screen and the part idles for 350 ticks before the fade. The polygon
+routine also holds the plain texture mapper; no polygon of this part
+takes it, so it was not ported. Between the polygon code and the data
+the author left a message
+(<code>HELLO LAMER !!! HAVING NICE TIME WITH MY CODE ???</code>, and a
+note that nobody should say it is not optimized: "WHY OPTIMIZE ANYTHING
+FOR PENTIUM 100 MHZ?").</p>
+<p>Lock step: 1,053 frames plus the final strip and the 350 tick
+wait.</p>
+<h2 id="9-what-is-exact-what-is-not">9. What is exact, what is not</h2>
+<ul>
+<li><strong>Part 1</strong>: transcoded from the unpacked block, 11 of
+15 reference frames from DOSBox-X identical, the other four 8 pixels off
+(last picture row).</li>
+<li><strong>Parts 2 to 7</strong>: ports of the machine code, checked
+against <strong>the original's own code run in an x86 interpreter with a
+VGA/DAC model</strong> (<code>tools/vm/</code>), not against DOSBox: per
+frame, in lock step, comparing every variable the part owns, the
+intermediate buffers, the DAC and the picture. The interpreter is itself
+checked instruction by instruction against Unicorn and found real bugs
+(<code>shld imm8</code>, rotate flags, <code>imul</code> overflow flags,
+string instruction pointers). The README says explicitly that the
+original is <strong>not</strong> pixel compared against DOSBox for these
+parts, because it is not deterministic in the counter (the credit band
+differed between two DOSBox runs).</li>
+<li><strong>The lock step owns the timer</strong>: the original's
+interrupt is held back and delivered k = 1, 2, 3, 2 ... ticks at a time
+between frames, so a frame is never interrupted. A real machine's
+interrupt fires mid frame, so what a frame shows depends on the
+machine's speed; the page takes the case of a machine that keeps up: one
+picture per tick (<code>tests/test_rate.mjs</code>).</li>
+<li><strong>Timing</strong>: the page drives each port at
+<code>TICK_HZ = 70.086</code> from the audio clock. Each script step
+ends on the first frame after its tick count, so a part's length depends
+on how fast the machine drew; the page plays the scripts' own lengths,
+those of a machine that keeps up. Between two parts it holds the last
+picture for the loader's pause, 0.13 to 0.47 s as measured in DOSBox-X
+(a real PC with a disk took longer). README, "Part lengths and
+pauses".</li>
+<li><strong>Sound is approximated</strong>: libopenmpt's rendering (8
+tap sinc) stands in for the GUS replay routine; the pictures do not
+depend on it.</li>
+<li><strong>Seeking</strong> in parts 2 to 7 restarts the part's port
+and fast forwards it, and gives the same picture as playing
+(<code>tests/test_rate.mjs jumps</code>); the screens that parts 4, 5, 6
+inherit are computed by running the previous port to its end.</li>
+</ul>
+</body>
+</html>
