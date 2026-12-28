@@ -189,6 +189,7 @@ for (const t of ticks) {
     const dsC = new Uint8Array(ds), fsC = new Uint8Array(fs);
     wr16(a.m.cpu.mem, CS + 0x2814, dsSeg); wr16(a.m.cpu.mem, CS + 0x2816, fsSeg);
     ras.polygon(i0 & ~3, i1 & ~3, i2 & ~3, dsC, fsC);
+    ras.save();
     callRoutine(a, 0x2311, { si: i0 & ~3, di: i1 & ~3, bp: i2 & ~3, es: fbSeg, gs: gsSeg, ds: 0xf8b });
     drawn++;
     if (w16(a.m.cpu.mem, CS + 0x2810) !== 0) clippedCount++;

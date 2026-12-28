@@ -38,11 +38,18 @@ const u16 = (v) => v & 0xffff;
 
 /**
  * Where a jump may start.  The glow is a feedback loop, so a picture depends on all the pictures before
- * it; but the loop forgets.  [from, sure]: a run started at tick `from` with an empty screen has the same
- * picture, byte for byte, as the uninterrupted run from tick `sure` on.  Found by trying a start every
- * 20 ticks (10 after 6000); checked by tests/test_rate.mjs.
+ * it; but the loop forgets.  [from, sure, guess]: a run started at tick `from` with the screen of `guess` (Part2.guess)
+ * has the same picture, byte for byte, as the uninterrupted run from tick `sure` on.  Found by trying a start every
+ * 20 ticks (every 4 from 1540 to 2100) with each guess; checked by tests/test_rate.mjs and tests/test_jumps.mjs.
  */
-export const STARTS = [[0, 0], [840, 1145], [1020, 1888], [1120, 2159], [1540, 2267], [2020, 2687], [2900, 3170], [3440, 3981], [4180, 4477], [4780, 5176], [5560, 5846], [6040, 6661], [6910, 7165], [6940, 7216]];
+export const STARTS = [
+  [0, 0, 0], [140, 599, 2], [160, 629, 2], [200, 766, 2], [260, 767, 2], [340, 851, 2], [360, 995, 2], [720, 1067, 2], [1000, 1305, 0],
+  [1020, 1589, 2], [1040, 1771, 2], [1380, 2184, 2], [1400, 2198, 2], [1556, 2267, 2], [2044, 2687, 2], [2340, 2864, 2], [2360, 2942, 2], [2380, 2980, 2],
+  [2680, 3008, 2], [2920, 3144, 1], [3120, 3419, 2], [3220, 3708, 0], [3300, 3790, 0], [3360, 3897, 2], [3380, 3909, 0], [3440, 3981, 0], [3720, 4030, 1],
+  [4140, 4306, 1], [4480, 4704, 1], [4720, 5080, 1], [5140, 5318, 1], [5620, 5734, 1], [5700, 6135, 1], [5780, 6150, 1], [5900, 6194, 1], [5920, 6202, 1],
+  [5940, 6208, 1], [5960, 6243, 1], [6040, 6260, 1], [6060, 6674, 2], [6260, 6734, 2], [6340, 6748, 0], [6460, 6749, 1], [6480, 6751, 1], [6500, 6780, 2],
+  [6540, 6793, 1], [6600, 6826, 1], [6700, 6893, 0], [6780, 6974, 2], [6820, 7034, 1], [6900, 7086, 2], [6940, 7190, 1], [6980, 7228, 2], [7000, 7257, 2],
+];
 export const SAVE_EVERY = 70; // ticks between the screens kept for later jumps
 
 export class Part2 extends Part3 {
@@ -50,6 +57,9 @@ export class Part2 extends Part3 {
     super(image, opts);
     this.band = image.subarray(seg(0x4527), seg(0x4527) + 0x10000);
     this.screen = image.subarray(seg(0x5517), seg(0x5517) + 0x10000);
+    this.band32 = new Int32Array(this.band.buffer, this.band.byteOffset, 16000);
+    this.screen32 = new Int32Array(this.screen.buffer, this.screen.byteOffset, 16000);
+    this.cleared = false;
     this.shade = image.subarray(seg(0x3527), seg(0x3527) + 0x10000);
     this.cs.set(image.subarray(seg(0x6507) + 0x10, seg(0x6507) + 0x10 + 720), A2.pal);
     this.cs.set(image.subarray(seg(0x2bd2) + 0x2da, seg(0x2bd2) + 0x2da + 48), A2.pal + 720);
@@ -57,6 +67,7 @@ export class Part2 extends Part3 {
     this.setW(A2.gradient, 0x18); // 0x38ec
     this.gradientMap();
     this.saved = opts.saved || new Map(); // tick -> screen buffer, from any run of this part: a jump starts at the nearest one
+    this.toGuess = false;
     this.from = -1; // the first tick of the unbroken run of pictures this run is making
   }
 
@@ -73,7 +84,7 @@ export class Part2 extends Part3 {
   pass(draw) {
     if (this.total === this.from && this.from > 0) {
       const s = this.saved.get(this.from);
-      if (s) this.screen.set(s); else this.screen.fill(0, 0, 64000);
+      if (s) this.screen.set(s); else this.toGuess = true; // needs the band of this pass: see compose
     }
     super.pass(draw);
     const t = this.total;
@@ -106,6 +117,7 @@ export class Part2 extends Part3 {
   /** 0x1a67 -- the 128 x 128 map the phong polygons read, rows 0x100 apart: (slope * x + (0x100 - slope) * y) >> 8 */
   gradientMap() {
     const map = this.image.subarray(seg(0x3527), seg(0x3527) + 0x10000), s = this.w(A2.gradient);
+    this.slope = s;
     let dx = 0, di = 0;
     for (let y = 0; y < 0x80; y++) {
       let cx = 0;
@@ -138,6 +150,7 @@ export class Part2 extends Part3 {
       const t = this.shade;
       t[0x80] = 0; t[0x8000] = 0; t[0x8080] = 0;
       t.fill(0, 0x8000, 0x10000);
+      this.cleared = true;
     }
   }
 
@@ -162,36 +175,82 @@ export class Part2 extends Part3 {
     if (t !== null && this.d(this.A.ticks) >= t) this.nextStep();
   }
 
-  /** 0x370c.. -- the band, the recursive shade, the label, the screen, the next band */
-  compose() {
-    const A = this.A, band = this.band, scr = this.screen, img = this.image;
-    this.setD(A.tickFlag, 0);
-    const mode = this.sw(A.mode), at = this.w(A.bandAt);
-    if (mode !== -2) {
-      for (let k = 0; k < 0x2800; k++) {
-        let v;
-        if (mode === -1) v = 0;
-        else if (mode === 0) v = 0x80;
-        else v = img[seg(0x451) + u16(u16(Math.imul(mode, 0x2800)) + 0xdb0a + k)];
-        band[u16(at + k)] = v;
+  /**
+   * The recursive mix, out = shade[(old << 8) | band] for the 64000 pixels.  Both kinds of cells the picture lives on
+   * hold a straight formula (shadeTable, gradientMap), so four pixels at a time are computed instead of looked up:
+   *  - old 0x80..0xbf: 0x80 | (13 * (old & 63) + 3 * (band & 127)) >> 4, whatever the band's high bit;
+   *  - once the script has cleared those (`clearshade`), old and band below 0x80: (slope * band + (0x100 - slope) * old) >> 8.
+   * Four pixels with one outside them go through the table, and black stays black where nothing is drawn.
+   */
+  glow() {
+    const t = this.shade, scr = this.screen, band = this.band, s32 = this.screen32, b32 = this.band32, imul = Math.imul;
+    // the formula's two factors and its shift; which high bits must be there, among which
+    const cleared = this.cleared, fOld = cleared ? 0x100 - this.slope : 13, fBand = cleared ? this.slope : 3, down = cleared ? 8 : 4;
+    const olds = cleared ? 0x80808080 | 0 : 0xc0c0c0c0 | 0, bands = cleared ? 0x80808080 | 0 : 0, high = cleared ? 0 : 0x80808080 | 0;
+    const black = t[0] === 0;
+    for (let i = 0; i < 16000; i++) {
+      const s = s32[i], b = b32[i];
+      if (black && (s | b) === 0) continue;
+      if (((s & olds) ^ high | (b & bands)) === 0) {
+        const even = (imul(fOld, s & 0x007f007f) + imul(fBand, b & 0x007f007f)) >>> down;
+        const odd = (imul(fOld, (s >>> 8) & 0x007f007f) + imul(fBand, (b >>> 8) & 0x007f007f)) >>> down;
+        s32[i] = (even & 0x007f007f) | ((odd & 0x007f007f) << 8) | high;
+      } else {
+        for (let k = 4 * i; k < 4 * i + 4; k++) scr[k] = t[(scr[k] << 8) | band[k]];
       }
     }
-    const t = this.shade;
-    for (let i = 0; i < 64000; i++) scr[i] = t[(scr[i] << 8) | band[i]];
-    const slide = this.sw(A.labPos);
-    if (slide >= 0) {
-      let di = 0xb40, ax = slide;
-      if (ax > 0x46) { di += ax; ax = 0x46; di -= ax; }
-      const dx = 0x46 - ax;
-      let si = 0x30a + dx;
-      const lab = seg(0x2bd2);
-      for (let r = 0; r < 44; r++) { for (let k = 0; k < ax; k++) scr[u16(di + k)] = img[lab + si + k]; si += ax + dx; di += 0x140; }
-    }
-    this.vram.set(scr.subarray(0x140, 0x140 + 64000));
+  }
+
+  /**
+   * A screen to start a jump with, made from the band of its first picture: as if that picture had stood still for
+   * long.  0: black.  1: where the glow of a still band comes to rest from above, which is the band's own values.
+   * 2: from below, by letting it glow 24 times from black.
+   */
+  guess(kind) {
+    const scr = this.screen, band = this.band;
+    if (kind === 1) for (let i = 0; i < 64000; i++) scr[i] = this.cleared ? band[i] & 127 : 0x80 | Math.min(63, band[i] & 127);
+    else scr.fill(0, 0, 64000);
+    if (kind >= 2) for (let k = 0; k < 24; k++) this.glow();
+  }
+
+  /** 0x370c.. -- the band, the recursive shade, the label, the screen, the next band */
+  compose() {
+    this.setD(this.A.tickFlag, 0);
+    this.credits();
+    if (this.toGuess) { this.toGuess = false; this.guess(STARTS.find(([from]) => from === this.from)[2]); }
+    this.glow();
+    this.label();
+    this.vram.set(this.screen.subarray(0x140, 0x140 + 64000));
     // the next band: black, or the next picture
-    if (this.w(A.picture) === 1) band.set(img.subarray(seg(0xec3), seg(0xec3) + 64320), 0x140);
+    const band = this.band, img = this.image;
+    if (this.w(this.A.picture) === 1) band.set(img.subarray(seg(0xec3), seg(0xec3) + 64320), 0x140);
     else band.fill(0, 0x140, 0x140 + 64320);
     return this.vram;
+  }
+
+  /** the strip of credits into the band */
+  credits() {
+    const band = this.band, img = this.image, mode = this.sw(this.A.mode), at = this.w(this.A.bandAt);
+    if (mode === -2) return;
+    const from = u16(Math.imul(mode, 0x2800) + 0xdb0a), src = seg(0x451), n = 0x2800;
+    if (at + n <= 0x10000 && from + n <= 0x10000) {
+      if (mode === -1 || mode === 0) band.fill(mode === 0 ? 0x80 : 0, at, at + n);
+      else band.set(img.subarray(src + from, src + from + n), at);
+    } else { // a strip that wraps round its segment
+      for (let k = 0; k < n; k++) band[u16(at + k)] = mode === -1 ? 0 : mode === 0 ? 0x80 : img[src + u16(from + k)];
+    }
+  }
+
+  /** the label, pasted into the screen buffer */
+  label() {
+    const scr = this.screen, img = this.image, slide = this.sw(this.A.labPos);
+    if (slide < 0) return;
+    let di = 0xb40, ax = slide;
+    if (ax > 0x46) { di += ax; ax = 0x46; di -= ax; }
+    const dx = 0x46 - ax;
+    let si = 0x30a + dx;
+    const lab = seg(0x2bd2);
+    for (let r = 0; r < 44; r++) { for (let k = 0; k < ax; k++) scr[u16(di + k)] = img[lab + si + k]; si += ax + dx; di += 0x140; }
   }
 
   draw3d() {

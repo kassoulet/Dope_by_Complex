@@ -19,6 +19,7 @@ import { TICK_HZ } from './ports/image.js';
 
 const SLICE = 20; // ms of work between two looks at the messages: a long jump must not deafen the worker
 const LEAD = 2; // ticks a picture is made before it is due: a late wake-up does not make it late on the screen
+const SPARE = 6; // ms before the next picture is due in which no chore runs
 const MAX_OUT = 6; // pictures sent and not yet given back
 
 let blocks = [];
@@ -65,18 +66,21 @@ function endScreen(k) {
 }
 
 // While part 1 plays (the page draws it itself) there is time to get ready for a jump: the end screens,
-// then part 2 played once for the screens it saves.  In slices, and only while no part is playing.
+// then part 2 played once for the screens it saves.  In slices; while a part is playing only in the time left before its next picture.
 const chores = [];
 let choreTimer = 0;
 const choreLater = (ms) => { if (!choreTimer) choreTimer = setTimeout(() => { choreTimer = 0; chore(); }, ms); };
 function chore() {
-  if (next || (runner && running)) return;
+  if (next || (runner && (running || runner.tick < seekTo))) return; // pump comes back to it
+  choreSlice(SLICE);
+  if (chores.length) choreLater(4);
+}
+function choreSlice(ms) {
   const c = chores[0];
-  if (!c) return;
+  if (c.end && ends[c.part]) { chores.shift(); return; } // a jump has needed it already
   c.run ||= makeRunner(c.part);
-  c.run.advanceTo(1e9, performance.now() + SLICE);
-  if (c.run.exited) { if (c.end) ends[c.part] = c.run.snapshot(); chores.shift(); }
-  choreLater(4);
+  c.run.advanceTo(1e9, performance.now() + ms);
+  if (c.run.exited) { if (c.end) ends[c.part] ||= c.run.snapshot(); chores.shift(); }
 }
 
 function startPart({ id, part: k, offset }) {
@@ -132,7 +136,11 @@ function pump() {
   if (runner.tick >= seekTo && runner.fresh && runner.tick !== sentTick && out < MAX_OUT) send();
   if (runner.exited) return;
   if (runner.tick < ahead) wakeIn(0); // more to do, after the messages
-  else if (running) wakeIn(Math.max(1, Math.ceil((runner.tick + 1 - LEAD - dueTick()) / TICK_HZ * 1000)));
+  else if (running) {
+    const wait = () => (runner.tick + 1 - LEAD - dueTick()) / TICK_HZ * 1000;
+    if (chores.length && wait() > SPARE) choreSlice(wait() - SPARE);
+    wakeIn(Math.max(1, Math.ceil(wait())));
+  }
   else if (chores.length) choreLater(4);
 }
 

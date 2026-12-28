@@ -98,22 +98,22 @@ The original's rate is **70.086 pictures a second** (mode 13h, one timer interru
 the only rate here.  On a machine that keeps up, parts 2, 3, 5, 6 and 7 make exactly one picture per tick (their
 main loop waits for it); part 4 draws all the time, and what counts is the last picture of each tick.
 
-Exact, measured 2026-12-26 with the code path the page uses (`advanceTo`):
+Exact, with the code path the page uses (`advanceTo`), measured 2026-12-28 on the present code (part 4's and 6's comparison with the original: 2026-12-26):
 
 | part | pictures identical to the original's code at one per tick (64000 pixels + 768 DAC values) | jumps, skipped and repeated pictures identical to playing | ms per picture in node, mean / 99 % |
 |---|---|---|---|
-| 2 | 7296 of 7296 | 1720 of 1720 | 1.2 / 2.1 |
-| 3 | 3605 of 3605 | 882 of 882 | 0.9 / 2.3 |
-| 4 | 7430 of 7430 | 1740 of 1740 | 0.3 / 0.7 |
-| 5 | 4480 of 4480 | 1091 of 1091 | 0.8 / 1.8 |
-| 6 | 3990 of 3990 | 975 of 975 | 1.3 / 2.5 |
-| 7 | 2100 of 2100 | 618 of 618 | 2.1 / 5.8 |
+| 2 | 7296 of 7296 | 1760 of 1760 | 0.6 / 1.3 |
+| 3 | 3605 of 3605 | 882 of 882 | 0.3 / 0.6 |
+| 4 | 7430 of 7430 | 1740 of 1740 | 0.3 / 0.8 |
+| 5 | 4480 of 4480 | 1091 of 1091 | 0.3 / 0.9 |
+| 6 | 3990 of 3990 | 975 of 975 | 0.4 / 0.7 |
+| 7 | 2100 of 2100 | 618 of 618 | 0.6 / 1.1 |
 
 `node tests/test_rate.mjs original`, `node tests/test_rate.mjs jumps`.  "The original's code" is the interpreter described
 above (The oracle), with the interrupt delivered where the main loop waits for it (part 4: between two draws).  The final fades of parts 5 and
 6 and the last strip of part 7 are checked by `test_port3_run.mjs`, not here.
 
-In Firefox (headless, muted, `node tests/test_firefox.mjs`, machine load 5 to 6): 60.0 to 60.3 new pictures/s on a 60 Hz screen in parts
+In Firefox (headless, muted, `node tests/test_firefox.mjs`, 2026-12-26, machine load 5 to 6): 60.0 to 60.3 new pictures/s on a 60 Hz screen in parts
 2, 3, 4 (terrain), 6 and 7, out of 70 made by the worker; with `--hz 144` 70.0 to 70.3, so a faster screen changes nothing.  Fewer where
 the original itself repeats a picture: part 1 scrolls one pixel every second tick, part 4's fire steps on every second tick, and part 5
 moves slowly at the place measured.  56 of 56 checks in both, among them the canvas after jumps, while paused and in each of the six pauses between parts,
@@ -124,10 +124,32 @@ Not exact, or a choice:
 * **No motion is held back**: nothing in the original gets faster with the picture rate alone, except part 2's glow, and that takes one
   step per tick in the original too when it keeps up.  On a slower machine its trails lasted longer.
 * **Part lengths and pauses**: next section.
-* **A jump into part 2** just after the page has loaded replays up to 1,150 ticks (1.2 and 1.4 s to its end in two Firefox runs at load 6, 3.6 s at load 15; it was 8 to 9 s).
-  After about 18 s of part 1 the worker has a screen for every 70 ticks (7.5 MB) and jumps there take 0.3 to 0.5 s.
+* **A jump into part 2** replays up to 1,143 ticks when nothing is prepared: next section.
 * A real card shows a picture while the program is still writing the next one (tearing); the page shows whole pictures.
 * Nobody has listened to the audio in these tests, and no Chrome was run (`test_browser.mjs`, `test_page_ports.mjs` and `perf.mjs` need it).
+
+## Jumps
+
+Parts 3 to 7 can compute any picture almost alone.  Part 2's glow is made from the picture before, so a jump there replays the part from a place from which the
+glow is known to come out right (`STARTS` in `part2.js`), or from a screen kept every 70 ticks by an earlier run.  Since 2026-12-28:
+
+* the triangle routines, the vertices, the faces and the glow are faster (same pictures);
+* there are 54 starts instead of 14, most of them from a guessed screen instead of a black one;
+* a jump is no longer slowed by the preparations going on beside it, and these now go on while a part is playing, in the time left before its next picture.
+
+| jump, ms in Firefox | before (load 1.3 to 1.8) | now |
+|---|---|---|
+| first on a fresh page, paused, to 70, 77, 103, 142 s (part 2) | 1976, 2157, 659, 1032 | 817, 790, 703, 825 |
+| the same while playing | 1560, 1613, 644, 867 | 844, 839, 712, 791 |
+| first on a fresh page, paused, to 18 places in part 2 | not measured | 348 to 984, the slowest at 135 s |
+| first, to 320, 380, 440 s (parts 5, 6, 7) | 365, 399, 47 | 366, 389, 30 |
+| later, paused, part 2 at 0.15, 0.4, 0.65, 0.95 | 2002, 1331, 1099, 2150 | 313, 432, 481, 1018 (*) |
+| later, paused, parts 3 to 7, four places each | 29 to 396 | 30 to 394 |
+
+One run each, load 1.6 to 1.7 for "now".  (*) before the last starts were added; the first jump to 138 s, 0.95 of the part, takes 428 ms with them.
+
+`node tests/test_jumps.mjs` runs the page's worker in node: 240 random jumps, 166 more sent elsewhere on the way, four times with a fresh worker; every picture it sends
+is that of the uninterrupted run.  All 29,352 pictures of parts 2 to 7 (pixels and palette) are the same before and after the change.
 
 ## Part lengths and pauses: what is exact, what is not
 
@@ -218,6 +240,7 @@ node tests/test_engine3.mjs [--quick]  # the 3D engine's routines against block 
 node tests/test_port3_run.mjs [--block 2|3|5|6|7] [--poly]   # a 3D part's port in lock step, whole part (--poly: polygon by polygon)
 node tests/test_rate.mjs original [block...]   # one picture per tick, the page's code path against the original (block 2: 20 min)
 node tests/test_rate.mjs jumps [block...]      # jumps, skipped and repeated pictures = playing; ms per picture
+node tests/test_jumps.mjs [jumps] [seed]      # random jumps through the page's worker, some redirected = playing
 node tests/test_starts.mjs [44100]             # the parts' starts against the music, page and DOSBox-X, differences in seconds
 node tests/test_firefox.mjs [--url URL]        # the real page in muted headless Firefox: pictures/s, pause, jumps byte for byte
 node tests/test_music.mjs [URL]                # music against picture: the samples really played, in muted headless Firefox

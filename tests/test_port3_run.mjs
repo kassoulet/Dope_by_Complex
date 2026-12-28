@@ -43,6 +43,7 @@ const fbBase = port.fbSeg << 4;
 const SCRATCH = SET.scratch;
 const masked = (a, base) => { const b = a.slice(); for (const [x, y] of SCRATCH) for (let i = Math.max(x, base); i < Math.min(y, base + b.length); i++) b[i - base] = 0; return b; };
 function compare(frame) {
+  port.ras.save();
   const bad = [];
   const arr = (name, a, b, base = 0) => { const d = diffRanges(a, b); if (d.length) bad.push(`${name} differs at ${(base + d[0][0]).toString(16)}..${(base + d[0][1]).toString(16)} (${d.length} ranges): port ${a[d[0][0]]} original ${b[d[0][0]]}; others ${d.slice(1, 4).map((x) => (base + x[0]).toString(16))}`); };
   arr('variables 0x1800..0x1a40', masked(port.cs.subarray(SET.vars[0], SET.vars[1]), SET.vars[0]), masked(mem.subarray(CS + SET.vars[0], CS + SET.vars[1]), SET.vars[0]), SET.vars[0]);
@@ -65,6 +66,7 @@ function polygonCheck(frameNo, first) {
   const dsSeg = w(SET.dsfs), fsSeg = w(SET.dsfs + 2);
   const ds = port.image.subarray(dsSeg << 4, (dsSeg << 4) + 0x10000), fs = fsSeg ? port.image.subarray(fsSeg << 4, (fsSeg << 4) + 0x10000) : null;
   ras.polygon(si, di, bp, ds, fs);
+  ras.save();
   const sp = c.r[4] & 0xffff;
   let g = 0;
   const cdqs = [];

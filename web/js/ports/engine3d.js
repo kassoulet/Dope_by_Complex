@@ -121,25 +121,29 @@ export const OFF7 = {
 export const MAX_FACES = 1000;
 export const MAX_VERTS = 1000;
 
-/** word / dword access on a plain byte array (what the original does with fs: and gs:) */
+/** the engine's segment and the objects' as words and dwords (what the original does with gs: and fs:), without a new view per call */
+const viewsOf = new WeakMap();
+function views(a) {
+  let v = viewsOf.get(a);
+  if (!v) viewsOf.set(a, v = { i32: new Int32Array(a.buffer, a.byteOffset, a.length >> 2), u16: new Uint16Array(a.buffer, a.byteOffset, a.length >> 1), i16: new Int16Array(a.buffer, a.byteOffset, a.length >> 1) });
+  return v;
+}
 const rd16 = (a, o) => a[o] | (a[o + 1] << 8);
-const rds16 = (a, o) => (rd16(a, o) << 16) >> 16;
-const wr16 = (a, o, v) => { a[o] = v & 0xff; a[o + 1] = (v >> 8) & 0xff; };
-const wr32 = (a, o, v) => { a[o] = v & 0xff; a[o + 1] = (v >> 8) & 0xff; a[o + 2] = (v >> 16) & 0xff; a[o + 3] = (v >>> 24) & 0xff; };
-const rd32 = (a, o) => (a[o] | (a[o + 1] << 8) | (a[o + 2] << 16) | (a[o + 3] << 24)) | 0;
+/** `n` signed words of an object's segment from byte `at` on: a view, or a copy when the place is odd */
+const words = (a, at, n) => ((a.byteOffset + at) & 1 ? new Int16Array(a.slice(at, at + 2 * n).buffer) : new Int16Array(a.buffer, a.byteOffset + at, n));
 
-/** trunc(a * b / d) for 32 bit a, b, d, exactly (the original's imul / idiv ebp pair) */
+/**
+ * trunc(a * b / d) for 32 bit a, b, d, exactly (the original's imul / idiv ebp pair).  Below 2^52 the product is exact
+ * and the quotient's rounding error is smaller than its distance to the next integer, so cutting it is right.
+ */
 export function mulDiv(a, b, d) {
   const p = a * b;
-  if (Math.abs(p) < 2 ** 52) {
-    let q = Math.trunc(p / d);
-    const r = p - q * d; // exact below 2^53
-    if (r !== 0 && (r < 0) !== (p < 0)) q += (r < 0) === (d < 0) ? 1 : -1;
-    else if (Math.abs(r) >= Math.abs(d)) q += (r < 0) === (d < 0) ? -1 : 1;
-    return q | 0;
-  }
+  if (p < 2 ** 52 && p > -(2 ** 52)) return (p / d) | 0;
   return Number(BigInt(a) * BigInt(b) / BigInt(d)) | 0;
 }
+
+/** shl 1, then sar ax,1 on the low word */
+const half = (x) => (x << 17) >> 17;
 
 /**
  * 0x1dd0 with 0x1cb0 -- transform, light and project every vertex of an
@@ -164,41 +168,40 @@ export function mulDiv(a, b, d) {
 export function transformObject(gs, geo, M, o, L = OFF) {
   const nv = rd16(geo, 0);
   if (nv === 0) return;
-  const posAt = rd16(geo, 4), nrmAt = rd16(geo, 8);
-  const [cx0, cy0, cz0] = o.offset;
+  const pos = words(geo, rd16(geo, 4), 3 * nv), nrm = words(geo, rd16(geo, 8), 3 * nv);
+  const own = o.texData ? words(geo, rd16(geo, 0xa), 2 * nv) : null;
+  const { i32, i16 } = views(gs);
+  const cx0 = o.offset[0], cy0 = o.offset[1], cz0 = o.offset[2], focal = o.focal, addOffset = !!o.addOffset, negEnv = !!o.negEnv;
+  const px0 = o.pos[0] << 8, py0 = o.pos[1] << 8, pz0 = o.pos[2] << 8;
+  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
+  const envAt = (L.env >> 2) + o.base, texAt = (L.tex >> 2) + o.base, szAt = (L.sz >> 1) + 2 * o.base, sxAt = (L.sx >> 1) + 2 * o.base, syAt = (L.sy >> 1) + 2 * o.base;
   const imul = Math.imul;
-  for (let v = 0; v < nv; v++) {
-    const slot = 4 * (o.base + v);
+  for (let v = 0, k = 0; v < nv; v++, k += 3) {
     // the normal (0x1cb0)
-    const n = nrmAt + 6 * v;
-    const nx = rds16(geo, n), ny = rds16(geo, n + 2), nz = rds16(geo, n + 4);
-    const half = (x) => ((((x << 1) & 0xffff) << 16) >> 16) >> 1; // shl 1, then sar ax,1 on the low word
-    const tex = o.texData ? rd32(geo, rd16(geo, 0xa) + 4 * v) : ((half(ny) & 0xffff) << 16) | (half(nx) & 0xffff); // block 5: the object brings its own
-    const ex = (imul(nx, M[0]) + imul(ny, M[1]) + imul(nz, M[2])) | 0;
-    const ey = (imul(nx, M[3]) + imul(ny, M[4]) + imul(nz, M[5])) | 0;
-    let env = (ex & 0xffff0000) | ((ey >>> 16) & 0xffff);
-    if (o.negEnv) env = -env | 0; // block 6 mirrors the lookup: neg edx
-    env = (env + 0x40004000) | 0;
+    const nx = nrm[k], ny = nrm[k + 1], nz = nrm[k + 2];
+    // block 5: the object brings its own texture place; else x and y, each shl 1, then sar ax,1 on the low word
+    const tex = own ? (own[2 * v + 1] << 16) | (own[2 * v] & 0xffff) : (half(ny) << 16) | (half(nx) & 0xffff);
+    const ex = (imul(nx, m0) + imul(ny, m1) + imul(nz, m2)) | 0;
+    const ey = (imul(nx, m3) + imul(ny, m4) + imul(nz, m5)) | 0;
+    let env = (ex & 0xffff0000) | (ey >>> 16);
+    if (negEnv) env = -env | 0; // block 6 mirrors the lookup: neg edx
     // the position
-    const p = posAt + 6 * v;
-    const px = rds16(geo, p) + cx0, py = rds16(geo, p + 2) + cy0, pz = rds16(geo, p + 4) + cz0;
-    let X = (imul(M[0], px) + imul(M[1], py) + imul(M[2], pz)) | 0;
-    let Y = (imul(M[3], px) + imul(M[4], py) + imul(M[5], pz)) | 0;
-    let Z = (imul(M[6], px) + imul(M[7], py) + imul(M[8], pz)) | 0;
-    if (o.addOffset) { X = (X + cx0) | 0; Y = (Y + cy0) | 0; Z = (Z + cz0) | 0; } // block 5 translates twice
-    wr32(gs, L.env + slot, env);
-    wr32(gs, L.tex + slot, tex);
-    X = (X + (o.pos[0] << 8)) | 0;
-    Y = (Y + (o.pos[1] << 8)) | 0;
-    wr16(gs, L.sz + slot, (((imul(Z >> 16, o.focal) >> 14) + 0x4000) & 0xffff));
-    const depth = (Z - (o.pos[2] << 8)) | 0;
+    const px = pos[k] + cx0, py = pos[k + 1] + cy0, pz = pos[k + 2] + cz0;
+    let X = (imul(m0, px) + imul(m1, py) + imul(m2, pz)) | 0;
+    let Y = (imul(m3, px) + imul(m4, py) + imul(m5, pz)) | 0;
+    let Z = (imul(m6, px) + imul(m7, py) + imul(m8, pz)) | 0;
+    if (addOffset) { X = (X + cx0) | 0; Y = (Y + cy0) | 0; Z = (Z + cz0) | 0; } // block 5 translates twice
+    i32[envAt + v] = env + 0x40004000;
+    i32[texAt + v] = tex;
+    i16[szAt + 2 * v] = (imul(Z >> 16, focal) >> 14) + 0x4000;
+    const depth = (Z - pz0) | 0;
     // x: (X * focal / depth) >> 3, plus the bit shifted out (adc), plus the centre 0xa0
-    let q = mulDiv(X, o.focal, depth);
-    wr16(gs, L.sx + slot, ((q >> 3) + ((q >> 2) & 1) + 0xa0) & 0xffff);
+    let q = mulDiv((X + px0) | 0, focal, depth);
+    i16[sxAt + 2 * v] = (q >> 3) + ((q >> 2) & 1) + 0xa0;
     // y: (3 * (Y * focal / depth)) >> 5, rounded the same way, centre 0x64
-    q = mulDiv(Y, o.focal, depth);
+    q = mulDiv((Y + py0) | 0, focal, depth);
     q = (q + q * 2) | 0;
-    wr16(gs, L.sy + slot, ((q >> 5) + ((q >> 4) & 1) + 0x64) & 0xffff);
+    i16[syAt + 2 * v] = (q >> 5) + ((q >> 4) & 1) + 0x64;
   }
 }
 
@@ -221,29 +224,25 @@ export function transformObject(gs, geo, M, o, L = OFF) {
 export function buildFaces(gs, geo, o, L = OFF) {
   const nf = rd16(geo, 2);
   if (nf === 0) return;
-  const facesAt = rd16(geo, 6);
-  const dx = (o.base << 2) & 0xffff;
-  let si = o.count << 2, bp = o.count << 1;
-  const x = (v) => rds16(gs, L.sx + v), y = (v) => rds16(gs, L.sy + v);
-  for (let i = 0; i < nf; i++) {
-    const f = facesAt + 8 * i;
-    const v0 = (rd16(geo, f + 2) + dx) & 0xffff, v1 = (rd16(geo, f + 4) + dx) & 0xffff, v2 = (rd16(geo, f + 6) + dx) & 0xffff;
-    let cx = (x(v2) - x(v0)) & 0xffff;
-    cx = Math.imul(cx << 16 >> 16, (y(v1) - y(v0)) << 16 >> 16) & 0xffff; // imul cx,dx (16 bit)
-    let ax = Math.imul((x(v1) - x(v0)) << 16 >> 16, (y(v2) - y(v0)) << 16 >> 16) & 0xffff;
-    ax = (ax - cx) & 0xffff;
-    const negative = (ax & 0x8000) !== 0;
-    if (o.cull === 0 ? negative : !negative) continue;
-    const z = (rd16(gs, L.sz + v0) + rd16(gs, L.sz + v1) + rd16(gs, L.sz + v2)) & 0xffff;
-    const attr = rd16(geo, f);
-    wr16(gs, L.f0 + bp, v0);
-    wr16(gs, L.f1 + bp, v1 | (((attr >> 8) + o.selB) & 3));
-    wr16(gs, L.f2 + bp, v2 | ((attr + o.selA) & 3));
-    wr32(gs, L.list + si, ((z << 16) | (si >> 2)) | 0);
-    si += 4;
-    bp += 2;
+  const faces = words(geo, rd16(geo, 6), 4 * nf);
+  const { i32, u16, i16 } = views(gs);
+  const dx = o.base << 2, cull0 = o.cull === 0, selA = o.selA, selB = o.selB;
+  const sx = L.sx >> 1, sy = L.sy >> 1, sz = L.sz >> 1, f0 = L.f0 >> 1, f1 = L.f1 >> 1, f2 = L.f2 >> 1, list = L.list >> 2;
+  let n = o.count;
+  for (let i = 0; i < 4 * nf; i += 4) {
+    const attr = faces[i], v0 = (faces[i + 1] + dx) & 0xffff, v1 = (faces[i + 2] + dx) & 0xffff, v2 = (faces[i + 3] + dx) & 0xffff;
+    const p0 = v0 >> 1, p1 = v1 >> 1, p2 = v2 >> 1, x0 = i16[sx + p0], y0 = i16[sy + p0];
+    // the cross product, kept to 16 bits: imul cx,dx (only the low words of the factors matter to it)
+    const cross = Math.imul(i16[sx + p1] - x0, i16[sy + p2] - y0) - Math.imul(i16[sx + p2] - x0, i16[sy + p1] - y0);
+    if (((cross & 0x8000) !== 0) === cull0) continue;
+    const z = u16[sz + p0] + u16[sz + p1] + u16[sz + p2];
+    u16[f0 + n] = v0;
+    u16[f1 + n] = v1 | (((attr >> 8) + selB) & 3);
+    u16[f2 + n] = v2 | ((attr + selA) & 3);
+    i32[list + n] = (z << 16) | n;
+    n++;
   }
-  o.count = bp >> 1;
+  o.count = n;
   o.base = (o.base + rd16(geo, 0)) & 0xffff;
 }
 
@@ -257,29 +256,18 @@ export function buildFaces(gs, geo, o, L = OFF) {
  * (The scratch area starts 1000 entries in: the engine's hard limit.)
  */
 export function radixSort(gs, count, L = OFF) {
-  const first = L.bit0 || 21, base = L.list || 0;
-  let end = L.scratch + 4 * count; // [0x1978]: where the "bit set" side starts
-  for (let k = first; k < 32; k++) {
-    const bit = (1 << k) >>> 0;
-    let di = L.scratch, bx = end, si = base;
-    for (;;) {
-      const e = rd32(gs, si);
-      if ((e & 0xffff) >= 0x8000) break; // the terminator: the low word is negative
-      si += 4;
-      if (((e >>> 0) & bit) === 0) { wr32(gs, di, e); di += 4; } else { wr32(gs, bx, e); bx -= 4; }
+  const { i32, u16 } = views(gs);
+  const low = L.scratch >> 2, base = (L.list || 0) >> 2, end = low + count; // [0x1978]: where the "bit set" side starts
+  for (let k = L.bit0 || 21; k < 32; k++) {
+    let di = low, bx = end, si = base, e = 0;
+    while (((e = i32[si]) & 0x8000) === 0) { // the terminator: the low word is negative
+      si++;
+      if (((e >>> k) & 1) === 0) i32[di++] = e; else i32[bx--] = e;
     }
-    wr16(gs, di, 0xffff); // mov word [di],0xffff
+    u16[2 * di] = 0xffff; // mov word [di],0xffff
     si = base;
-    for (let s = L.scratch; ; s += 4) { // the low side
-      const e = rd32(gs, s);
-      if ((e & 0xffff) >= 0x8000) break;
-      wr32(gs, si, e); si += 4;
-    }
-    for (let b = end; ; b -= 4) { // the high side, in arrival order
-      const e = rd32(gs, b);
-      if ((e & 0xffff) >= 0x8000) break;
-      wr32(gs, si, e); si += 4;
-    }
-    wr16(gs, si, 0xffff);
+    for (let s = low; ((e = i32[s]) & 0x8000) === 0; s++) i32[si++] = e; // the low side
+    for (let b = end; ((e = i32[b]) & 0x8000) === 0; b--) i32[si++] = e; // the high side, in arrival order
+    u16[2 * si] = 0xffff;
   }
 }
